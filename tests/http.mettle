@@ -14,8 +14,6 @@ export struct THttp {
 
 var g_t_arena: RzArena* = 0;
 
-/// A request: verb, path ("/api/x"), query ("a=1&b=2" or ""), body ("" for none).
-/// headers: "Name: value\n" lines, or "".
 export fn t_req(verb: string, path: string, query: string, body: string, headers: string) -> THttp* {
   if (g_t_arena == 0) { g_t_arena = rz_arena_new(); }
   var h: THttp* = (THttp*)calloc(1, sizeof(THttp));

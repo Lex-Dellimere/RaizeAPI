@@ -6,7 +6,7 @@ import "raize_api/ratelimit/ratelimit";
 import "tutil";
 import "http";
 
-var g_now: int64 = 1000000;      // fake clock, milliseconds
+var g_now: int64 = 1000000;  // fake clock, milliseconds
 var g_allowed: int32 = 0;
 var g_threaded: RapiApi* = 0;
 
@@ -14,7 +14,6 @@ fn fake_clock() -> int64 { return g_now; }
 
 fn ok_handler(r: RapiReq*) -> int32 { return rapi_json_text(r, 200, "{{\"ok\":true}"); }
 
-// Stands in for an auth hook: the caller is named by X-User.
 fn user_hook(r: RapiReq*) -> int32 {
   r->subject = rapi_header(r, "X-User");
   return RAPI_NEXT;
@@ -44,7 +43,6 @@ fn worker(arg: cstring) -> uint32 {
 fn main() -> int32 {
   rapi__rate_clock(&fake_clock);
 
-  // The API-wide limit: 3 per 60 seconds, so one more every 20 seconds.
   var api: RapiApi* = rapi_new((RzApp*)0, "/a", "T", "1");
   rapi_before(api, &user_hook);
   rapi_use_rate_limit(api, 3, 60);
@@ -78,7 +76,6 @@ fn main() -> int32 {
   t_has("429 body detail", t_body(h), "\"detail\":\"too many requests; try again in 20 seconds\"");
   t_has("429 body policies", t_body(h), "\"violated-policies\":[\"default\"]");
 
-  // Refused requests do not push the caller further back.
   advance(19000);
   h = call(api, "/a/fast", "10.0.0.1", "");
   t_eq("still refused", t_status(h), 429);
@@ -91,7 +88,6 @@ fn main() -> int32 {
   t_eq("refused again", t_status(h), 429);
   t_str("retry in 20", t_hdr(h, "Retry-After"), "20");
 
-  // Recovery: after a whole window the bucket is full again.
   advance(60000);
   h = call(api, "/a/fast", "10.0.0.1", "");
   t_eq("recovered", t_status(h), 200);
@@ -100,7 +96,6 @@ fn main() -> int32 {
   h = call(api, "/a/fast", "10.0.0.1", "");
   t_str("long idle is no more than full", t_hdr(h, "RateLimit"), "\"default\";r=2;t=20");
 
-  // Other callers have their own buckets.
   h = call(api, "/a/fast", "10.0.0.2", "");
   t_str("other ip", t_hdr(h, "RateLimit"), "\"default\";r=2;t=20");
   h = call(api, "/a/fast", "10.0.0.2", "X-User: ann");
@@ -118,7 +113,6 @@ fn main() -> int32 {
   h = call(api, "/a/fast", "", "");
   t_str("unknown addresses share one bucket", t_hdr(h, "RateLimit"), "\"default\";r=1;t=40");
 
-  // One operation with its own limit and its own buckets.
   h = call(api, "/a/slow", "10.0.0.5", "");
   t_eq("slow 1", t_status(h), 200);
   t_str("slow policy", t_hdr(h, "RateLimit-Policy"), "\"getSlow\";q=1;w=10");
@@ -133,7 +127,6 @@ fn main() -> int32 {
   h = call(api, "/a/slow", "10.0.0.5", "");
   t_eq("slow recovers", t_status(h), 200);
 
-  // An operation set to 0 is not limited, even with the API-wide limit.
   for i in 0..10 {
     h = call(api, "/a/free", "10.0.0.6", "");
     t_eq("free {i}", t_status(h), 200);
@@ -141,12 +134,10 @@ fn main() -> int32 {
   t_str("free has no headers", t_hdr(h, "RateLimit"), "");
   t_str("free has no policy", t_hdr(h, "RateLimit-Policy"), "");
 
-  // Not found and 405 are not counted.
   h = call(api, "/a/missing", "10.0.0.7", "");
   t_eq("404", t_status(h), 404);
   t_str("404 no headers", t_hdr(h, "RateLimit"), "");
 
-  // An API with only an operation limit.
   var api2: RapiApi* = rapi_new((RzApp*)0, "/b", "T", "1");
   var lim: RapiOp* = rapi_get(api2, "/x", &ok_handler);
   rapi_get(api2, "/y", &ok_handler);
@@ -163,7 +154,6 @@ fn main() -> int32 {
   t_eq("x 3rd", t_status(h), 429);
   t_str("x retry", t_hdr(h, "Retry-After"), "15");
 
-  // Retry-After is rounded up to whole seconds.
   var api3: RapiApi* = rapi_new((RzApp*)0, "/r", "T", "1");
   rapi_use_rate_limit(api3, 10, 1);
   rapi_get(api3, "/x", &ok_handler);
@@ -180,7 +170,6 @@ fn main() -> int32 {
   h = call(api3, "/r/x", "10.0.0.1", "");
   t_eq("and not two", t_status(h), 429);
 
-  // A custom key. "" falls back to the address.
   var api4: RapiApi* = rapi_new((RzApp*)0, "/k", "T", "1");
   rapi_use_rate_limit(api4, 1, 100);
   rapi_rate_key(api4, &key_of);
@@ -198,7 +187,6 @@ fn main() -> int32 {
   h = call(api4, "/k/x", "10.0.0.1", "X-Key: i10.0.0.1");
   t_eq("kinds do not mix", t_status(h), 200);
 
-  // Long keys: hashed whole, compared on what is kept. They differ at byte 60.
   var a60: string = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
   h = call(api4, "/k/x", "10.0.0.1", "X-Key: {a60}x");
   t_eq("long key x", t_status(h), 200);
@@ -209,7 +197,6 @@ fn main() -> int32 {
   h = call(api4, "/k/x", "10.0.0.1", "X-Key: {a60}y");
   t_eq("long key y again", t_status(h), 429);
 
-  // Eviction: 16 slots, the oldest TAT goes first.
   var api5: RapiApi* = rapi_new((RzApp*)0, "/e", "T", "1");
   rapi_before(api5, &user_hook);
   rapi_use_rate_limit(api5, 2, 100000);
@@ -237,7 +224,6 @@ fn main() -> int32 {
     advance(10);
   }
 
-  // Many threads share one bucket: exactly `limit` requests pass.
   g_threaded = rapi_new((RzApp*)0, "/c", "T", "1");
   rapi_use_rate_limit(g_threaded, 1000, 3600);
   rapi_get(g_threaded, "/x", &ok_handler);

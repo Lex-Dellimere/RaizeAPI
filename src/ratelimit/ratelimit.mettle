@@ -1,40 +1,4 @@
 // raize_api/ratelimit: rate limiting with the Generic Cell Rate Algorithm (GCRA).
-//
-//   rapi_use_rate_limit(api, 100, 60);        // 100 requests per 60 seconds per caller
-//   rapi_op_rate(search_op, 10, 60);          // this operation has its own, tighter limit
-//   rapi_rate_key(api, &key_by_api_key);      // optional: choose who is counted
-//
-// Follows:
-//   GCRA             the algorithm used by redis-cell (CL.THROTTLE) and by the Go library
-//                    throttled. It keeps one number per caller, the "theoretical arrival
-//                    time" (TAT): the time at which the caller's bucket is empty. A request
-//                    is allowed when TAT + T - limit*T is not in the future, where
-//                    T = window / limit. Then TAT moves forward by T. A caller can burst
-//                    `limit` requests, then gets one more every T. No timers, no refills.
-//   draft-ietf-httpapi-ratelimit-headers-11 (RateLimit header fields for HTTP)
-//                    section 3 RateLimit-Policy:  "default";q=100;w=60
-//                    section 4 RateLimit:         "default";r=42;t=10
-//                    section 5.1 the quota-exceeded problem type, with the
-//                    violated-policies member, used as the 429 body
-//   RFC 9110 10.2.3  Retry-After, as whole seconds (rounded up)
-//   RFC 6585 4       429 Too Many Requests
-//   RFC 9457         problem details
-//
-// Who is counted: r->subject when the auth hook set one, else the client IPv4 address
-// (rz_ctx_peer: the socket peer, or the X-Forwarded-For client behind a trusted proxy).
-// Register auth hooks before the limiter so the subject is known. rapi_rate_key
-// replaces both.
-//
-// The store is a fixed table (4096 entries, rapi_rate_table_size) behind one mutex.
-// A key is looked up in a window of 16 slots at the hash position. When none of them
-// holds the key, the slot with the oldest TAT is reused, so entries of callers who
-// stopped long ago go first and a full table never refuses anyone. The cost of
-// eviction is that an evicted caller starts again with a full bucket. Keys are
-// hashed whole but only the first 47 bytes are kept to compare. The hash is seeded
-// per process so callers cannot choose keys that land in one window.
-//
-// Time is kept in microseconds inside, from milliseconds of the monotonic clock.
-// A rate above one request per microsecond is treated as one per microsecond.
 import "std/mem";
 import "std/thread";
 import "std/time";
@@ -49,40 +13,40 @@ const RAPI__RATE_DEFAULT_SLOTS: int32 = 4096;
 const RAPI__RATE_MIN_SLOTS: int32 = 16;
 const RAPI__RATE_MAX_SLOTS: int32 = 4194304;
 const RAPI__RATE_PROBE: int32 = 16;
-const RAPI__RATE_KEY: int32 = 48;        // bytes kept per key: 1 kind byte + 47 of the key
+const RAPI__RATE_KEY: int32 = 48;
 const RAPI__US: int64 = 1000000;
 const RAPI__RATE_MAX_LIMIT: int64 = 1000000000;
-const RAPI__RATE_MAX_WINDOW: int64 = 315360000;   // ten years in seconds
+const RAPI__RATE_MAX_WINDOW: int64 = 315360000;  // ten years in seconds
 
-const RAPI__KEY_SUBJECT: int32 = 117;    // 'u'
-const RAPI__KEY_IP: int32 = 105;         // 'i'
-const RAPI__KEY_CUSTOM: int32 = 107;     // 'k'
+const RAPI__KEY_SUBJECT: int32 = 117;
+const RAPI__KEY_IP: int32 = 105;
+const RAPI__KEY_CUSTOM: int32 = 107;
 
 // One caller's bucket.
 struct RapiRateEntry {
   hash: uint64;
-  tat: int64;          // theoretical arrival time, microseconds; 0 when the slot is empty
-  opid: int64;         // 0 for the API-wide policy, else the operation's address
-  klen: int32;         // bytes used in key
+  tat: int64;  // theoretical arrival time, microseconds; 0 when the slot is empty
+  opid: int64;
+  klen: int32;
   used: bool;
   key: uint8[48];
 }
 
 // An API's limiter, in api->limiter.
 struct RapiLimiter {
-  mu: int64;                          // guards tab
+  mu: int64;
   tab: RapiRateEntry*;
   n: int32;
   seed: uint64;
-  limit: int64;                       // API-wide policy; 0 for none
-  window: int64;                      // seconds
-  key_fn: fn(RapiReq*) -> string;     // 0 for the default key
+  limit: int64;
+  window: int64;  // seconds
+  key_fn: fn(RapiReq*) -> string;
 }
 
 // An operation's own policy. Written at startup only.
 struct RapiOpRate {
   op: RapiOp*;
-  limit: int64;      // 0 or less: the operation is not limited at all
+  limit: int64;
   window: int64;
 }
 
@@ -92,11 +56,8 @@ var g_rate_clock: fn() -> int64;
 
 fn rapi__rate_real_clock() -> int64 { return time_mono_ms(); }
 
-/// internal: replaces the clock (milliseconds, any origin, never going back). Tests
-/// give it a fake. rapi__rate_real_clock restores the real one.
 export fn rapi__rate_clock(f: fn() -> int64) { g_rate_clock = f; }
 
-/// internal: puts the real clock back.
 export fn rapi__rate_clock_real() { g_rate_clock = &rapi__rate_real_clock; }
 
 fn rapi__now_us() -> int64 {
@@ -104,11 +65,6 @@ fn rapi__now_us() -> int64 {
   if (g_rate_clock != 0) { ms = g_rate_clock(); } else { ms = time_mono_ms(); }
   return ms * 1000;
 }
-
-// ---------------------------------------------------------------------------
-// Hashing: FNV-1a over the whole key and the operation, then a splitmix64 finish
-// so the low bits (used to pick the slot) are well mixed.
-// ---------------------------------------------------------------------------
 
 const RAPI__FNV_BASIS: uint64 = 0xCBF29CE484222325;
 const RAPI__FNV_PRIME: uint64 = 0x00000100000001B3;
@@ -134,16 +90,11 @@ fn rapi__hash(seed: uint64, kind: int32, key: string, opid: int64) -> uint64 {
   return h;
 }
 
-// ---------------------------------------------------------------------------
-// GCRA on the table
-// ---------------------------------------------------------------------------
-
-// What one request found out.
 struct RapiRateOut {
   allowed: bool;
-  remaining: int64;    // requests still possible right now
-  reset_us: int64;     // until the bucket is empty again
-  retry_us: int64;     // when refused: until the next request would pass
+  remaining: int64;
+  reset_us: int64;
+  retry_us: int64;
 }
 
 fn rapi__key_same(e: RapiRateEntry*, kind: int32, key: string, klen: int32) -> bool {
@@ -212,11 +163,6 @@ fn rapi__take(lim: RapiLimiter*, kind: int32, key: string, opid: int64, limit: i
   mutex_unlock(lim->mu);
 }
 
-// ---------------------------------------------------------------------------
-// Headers
-// ---------------------------------------------------------------------------
-
-// A small writer into arena memory.
 struct RapiW {
   p: uint8*;
   n: int64;
@@ -256,7 +202,6 @@ fn rapi__w_int(w: RapiW*, v: int64) {
   }
 }
 
-// A policy name is a quoted string: keep letters, digits and . _ - only.
 fn rapi__w_name(w: RapiW*, name: string) {
   rapi__w_byte(w, 34);
   var n: int64 = (int64)name.length;
@@ -298,7 +243,6 @@ fn rapi__set_rate_headers(ctx: RzContext*, name: string, limit: int64, window: i
   rz_ctx_set_header(ctx, "RateLimit", rapi__w_view(&w));
 }
 
-// 429 with Retry-After and the quota-exceeded problem (draft section 5.1).
 fn rapi__too_many(ctx: RzContext*, name: string, retry_secs: int64) -> int32 {
   var w: RapiW;
   rapi__w_open(&w, ctx->arena, 24);
@@ -323,10 +267,6 @@ fn rapi__too_many(ctx: RzContext*, name: string, retry_secs: int64) -> int32 {
   p.extra_json = rapi__w_view(&x);
   return rapi_problem_send(ctx, &p);
 }
-
-// ---------------------------------------------------------------------------
-// The hook
-// ---------------------------------------------------------------------------
 
 fn rapi__op_rate_index(op: RapiOp*) -> int32 {
   for i in 0..g_rate_nops {
@@ -378,9 +318,7 @@ fn rapi__rate_hook(r: RapiReq*) -> int32 {
   return RAPI_NEXT;
 }
 
-// ---------------------------------------------------------------------------
 // Setup (startup only, one thread)
-// ---------------------------------------------------------------------------
 
 fn rapi__new_table(n: int32) -> RapiRateEntry* {
   return (RapiRateEntry*)calloc((int64)n, sizeof(RapiRateEntry));
@@ -411,12 +349,6 @@ fn rapi__clamp(v: int64, hi: int64) -> int64 {
   return v;
 }
 
-/// Limits every operation of the API: `limit` requests per `window_secs` seconds for
-/// each caller (see the top of this file for who that is). Callers may burst `limit`
-/// requests at once; after that they get one more every window_secs/limit seconds.
-/// Responses carry RateLimit-Policy and RateLimit; a refused request is a 429 problem
-/// with Retry-After. A limit or window of 0 or less means no API-wide limit (use
-/// rapi_op_rate for single operations). Call it once at startup, after the auth hooks.
 export fn rapi_use_rate_limit(api: RapiApi*, limit: int64, window_secs: int64) {
   var lim: RapiLimiter* = rapi__limiter_of(api);
   if (lim == 0) { return; }
@@ -424,20 +356,12 @@ export fn rapi_use_rate_limit(api: RapiApi*, limit: int64, window_secs: int64) {
   lim->window = rapi__clamp(window_secs, RAPI__RATE_MAX_WINDOW);
 }
 
-/// Chooses who is counted: `key_fn` returns the key for the request (an API key, a
-/// tenant id). The text only has to live until the function returns. When it returns
-/// "" the default key (subject, else client address) is used.
 export fn rapi_rate_key(api: RapiApi*, key_fn: fn(RapiReq*) -> string) {
   var lim: RapiLimiter* = rapi__limiter_of(api);
   if (lim == 0) { return; }
   lim->key_fn = key_fn;
 }
 
-/// Gives one operation its own limit instead of the API-wide one, with its own buckets:
-/// `limit` requests per `window_secs` seconds. A limit of 0 or less leaves the operation
-/// unlimited. The operation's headers name the policy after its operationId. Call it
-/// at startup; at most 256 operations. It turns the limiter on for the operation's API
-/// (with no API-wide limit unless rapi_use_rate_limit sets one).
 export fn rapi_op_rate(op: RapiOp*, limit: int64, window_secs: int64) {
   if (op == 0) { return; }
   var n: int32 = 0;
@@ -480,7 +404,6 @@ export fn rapi_rate_table_size(api: RapiApi*, entries: int32) {
   mutex_unlock(lim->mu);
 }
 
-/// internal: forgets every caller of the API (tests use it after changing the clock).
 export fn rapi__rate_reset(api: RapiApi*) {
   var lim: RapiLimiter* = (RapiLimiter*)api->limiter;
   if (lim == 0) { return; }

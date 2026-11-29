@@ -1,20 +1,4 @@
 // raize_api/types/model: @rapi_model writes a struct's RapiType at compile time.
-//
-//   import "raize_api/types/model";
-//   @rapi_model struct NewTask {
-//     title: string;
-//     done: bool;
-//   }
-//
-// gives `fn NewTask_rapi() -> RapiType*`, built once, with one field per struct
-// field, all required. Refine it after the first call:
-//
-//   var t: RapiType* = NewTask_rapi();
-//   rapi_len(rapi_field_type(t, "title"), 1, 120);
-//   rapi_require(t, "done", false);
-//
-// Field types: string, int32, int64, float64, bool, another @rapi_model struct
-// (inline), and CodecList<T> of any of these (a JSON array).
 import "std/meta";
 
 fn rm_sub(s: string, from: int64, to: int64) -> string {
@@ -24,7 +8,6 @@ fn rm_sub(s: string, from: int64, to: int64) -> string {
   return out;
 }
 
-// "codec/core/list.CodecList__Tag" -> "CodecList__Tag"
 fn rm_norm(t: string) -> string {
   var i: int64 = (int64)t.length - 1;
   while (i >= 0 && t.chars[i] != 46) { i = i - 1; }
@@ -52,7 +35,6 @@ fn rm_is_struct_name(t: string) -> bool {
   return true;
 }
 
-// The constructor call for a field type, or "" when unsupported.
 fn rm_ctor(t: string) -> string {
   if (t == "string") { return "rapi_string_t()"; }
   if (t == "int64") { return "rapi_int64_t()"; }
@@ -94,7 +76,6 @@ fn rm_ctor(t: string) -> string {
   text_add(&out, "}\n\n");
   var nf: int64 = 0;
   for f in t.fields { nf = nf + 1; }
-  // Checked while compiling: every field is described and sits inside the struct.
   text_add(&out, "@rule fn {name}__rapi_layout(p: Program) -> Verdict {{\n");
   text_add(&out, "  rapi__track_begin();\n");
   text_add(&out, "  var t: RapiType* = {name}_rapi();\n");

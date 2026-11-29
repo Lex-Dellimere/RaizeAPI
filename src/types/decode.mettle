@@ -1,17 +1,4 @@
 // raize_api/types/decode: a JSON document into a struct, checked against its type.
-//
-// The reader is the registry `json` pull reader (RFC 8259, no allocation). Values
-// are written at each field's offset. Strings are copied into the request arena
-// (escapes decoded) and checked as UTF-8. Every problem is collected with a JSON
-// Pointer (RFC 6901) to where it is, so one response lists them all.
-//
-// Rules:
-//   - a member of the wrong JSON type, out of range or failing a constraint is an error
-//   - unknown members are skipped, or an error when the type is closed
-//   - a member given twice is an error (no last-one-wins surprises)
-//   - a missing required member is an error; a missing optional one is left as it was
-//   - a read-only member in a request is an error
-//   - null is accepted only by nullable types, and stores the zero value
 import "std/mem";
 import "json";
 import "raize_core/str/str";
@@ -21,17 +8,16 @@ import "type";
 import "format";
 
 export const RAPI_DECODE_OK: int32 = 0;
-export const RAPI_DECODE_SYNTAX: int32 = 1;    // not JSON: answer 400
-export const RAPI_DECODE_INVALID: int32 = 2;   // JSON, but errors were collected: answer 422
+export const RAPI_DECODE_SYNTAX: int32 = 1;
+export const RAPI_DECODE_INVALID: int32 = 2;
 
-/// State of one decode.
 export struct RapiDecoder {
   r: JsonReader;
   arena: RzArena*;
   errs: RapiErrors*;
-  syntax: bool;          // the reader failed
-  syntax_at: int64;      // byte offset of the failure
-  present: int64;        // top-level fields seen, bit i = field i
+  syntax: bool;
+  syntax_at: int64;
+  present: int64;
 }
 
 // Appends one escaped JSON Pointer token (RFC 6901: ~ is ~0, / is ~1).
@@ -74,7 +60,6 @@ fn rapi__kind_word(k: int32) -> string {
   return "a value";
 }
 
-// Skips the value whose first event is `ev`. False when the reader failed.
 fn rapi__skip(d: RapiDecoder*, ev: int32) -> bool {
   if (ev == JSON_OBJECT_START || ev == JSON_ARRAY_START) {
     if (json_skip(&d->r) == JSON_ERROR) { return rapi__fail(d); }
@@ -92,7 +77,6 @@ fn rapi__fail(d: RapiDecoder*) -> bool {
   return false;
 }
 
-// The string token the reader stands on, copied into the arena.
 fn rapi__take_string(d: RapiDecoder*) -> string {
   var n: int64 = json_string_length(&d->r);
   if (n <= 0) { return ""; }
@@ -102,8 +86,6 @@ fn rapi__take_string(d: RapiDecoder*) -> string {
   return rz_str_view(p, got);
 }
 
-/// What is wrong with string `s` as a value of `t`, or "" when it is fine.
-/// The text lives in `arena`.
 export fn rapi_string_issue(t: RapiType*, s: string, arena: RzArena*) -> string {
   var cps: int64 = rapi_utf8_count(s);
   if (cps < 0) { return "must be valid UTF-8"; }
@@ -136,7 +118,6 @@ export fn rapi_string_issue(t: RapiType*, s: string, arena: RzArena*) -> string 
   return "";
 }
 
-/// What is wrong with integer `v` as a value of `t`, or "" when it is fine.
 export fn rapi_int_issue(t: RapiType*, v: int64, arena: RzArena*) -> string {
   if (t->minimum != RAPI_UNSET && v < t->minimum) {
     return rz_arena_str(arena, "must be at least {t->minimum}");
@@ -152,8 +133,6 @@ fn rapi__store_int(dst: rawptr, size: int64, v: int64) {
   if (size == 4) { *(int32*)dst = (int32)v; } else { *(int64*)dst = v; }
 }
 
-// Decodes the value whose first event is `ev` into dst. False only on a syntax
-// failure; constraint failures go to d->errs and decoding goes on.
 fn rapi__value(d: RapiDecoder*, t: RapiType*, dst: rawptr, ev: int32, ptr: string) -> bool {
   if (ev == JSON_ERROR || ev == JSON_END) { return rapi__fail(d); }
   if (ev == JSON_NULL) {
@@ -162,7 +141,6 @@ fn rapi__value(d: RapiDecoder*, t: RapiType*, dst: rawptr, ev: int32, ptr: strin
   }
   var k: int32 = t->kind;
   if (k == RAPI_T_ANY) {
-    // Keep the raw text of the value.
     var start: int64 = d->r.start;
     var end: int64 = d->r.stop;
     if (ev == JSON_OBJECT_START || ev == JSON_ARRAY_START) {
@@ -236,8 +214,6 @@ fn rapi__value(d: RapiDecoder*, t: RapiType*, dst: rawptr, ev: int32, ptr: strin
   return rapi__skip(d, ev);
 }
 
-// Array: elements go into an arena block that doubles as it fills; dst gets the
-// CodecList<T> layout (data, len, cap).
 fn rapi__array(d: RapiDecoder*, t: RapiType*, dst: rawptr, ptr: string) -> bool {
   var et: RapiType* = t->items;
   var esz: int64 = et->size;
@@ -273,7 +249,6 @@ fn rapi__array(d: RapiDecoder*, t: RapiType*, dst: rawptr, ptr: string) -> bool 
   return true;
 }
 
-// Object: the reader stands just inside '{'.
 fn rapi__object(d: RapiDecoder*, t: RapiType*, dst: rawptr, ptr: string, top: bool) -> bool {
   var seen: int64 = 0;
   var ev: int32 = json_next(&d->r);
@@ -319,15 +294,7 @@ fn rapi__object(d: RapiDecoder*, t: RapiType*, dst: rawptr, ptr: string, top: bo
 }
 
 /// Decodes `doc` into `out` (t->size bytes, zeroed or holding defaults) as type `t`.
-///
-/// in:      t      the type (any kind; objects are the usual case)
-///          doc    the JSON text
-///          out    where to write
-///          arena  the request arena (strings and arrays go here)
-///          errs   collects the errors; cleared first
-///          present  when not 0, gets the top-level fields seen (bit i = field i)
-/// returns: RAPI_DECODE_OK, RAPI_DECODE_SYNTAX (not JSON, errs holds one error
-///          with the byte offset) or RAPI_DECODE_INVALID (errs says why)
+/// errs   collects the errors; cleared first
 export fn rapi_decode(t: RapiType*, doc: string, out: rawptr, arena: RzArena*, errs: RapiErrors*, present: int64*) -> int32 {
   rapi_errors_clear(errs);
   var d: RapiDecoder;

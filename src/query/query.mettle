@@ -1,27 +1,4 @@
 // raize_api/query: list operations with pagination, filters, sorting and sparse
-// fields.
-//
-//   var l: RapiListing* = rapi_listing(op, Task_rapi(), 20, 100);
-//   rapi_listing_sort(l, "title prio id");
-//   rapi_listing_filter(l, "title done prio");
-//   rapi_listing_fields(l);
-//
-// gives the operation these query parameters:
-//
-//   limit=20&offset=40           offset pages (Django REST framework's LimitOffset)
-//   limit=20&cursor=<opaque>     cursor pages on id, when rapi_listing_cursor is set
-//   sort=-prio,title             comma list, '-' for descending (JSON:API 1.1 sorting)
-//   filter[done]=true            equality, and filter[prio][gte]=2 with eq ne lt lte gt
-//                                gte contains in (in takes a comma list)
-//   fields=title,prio            only these members in each item (sparse fieldsets)
-//
-// In the handler, rapi_query_parse checks them (400 problem on a mistake),
-// rapi_query_apply runs them over records in memory, and rapi_json_page sends
-//
-//   {"items":[...],"total":57,"limit":20,"offset":40}        (offset pages)
-//   {"items":[...],"limit":20,"next_cursor":"MjE"}            (cursor pages; null at the end)
-//
-// with a Link header (RFC 8288) holding first, prev and next.
 import "std/mem";
 import "raize_core/str/str";
 import "raize_core/context/context";
@@ -49,47 +26,45 @@ export const RAPI_F_GTE: int32 = 6;
 export const RAPI_F_CONTAINS: int32 = 7;
 export const RAPI_F_IN: int32 = 8;
 
-/// What a list operation allows. Made by rapi_listing, kept in op->listing.
 export struct RapiListing {
-  type: RapiType*;       // the item type (an object)
+  type: RapiType*;
   def_limit: int64;
   max_limit: int64;
-  cursor: bool;          // cursor pages on the "id" field instead of offsets
-  sortable: int64;       // bit i = field i may be sorted on
-  filterable: int64;     // bit i = field i may be filtered on
-  sparse: bool;          // fields= is accepted
-  page_type: RapiType*;  // the page envelope, for the docs
+  cursor: bool;
+  sortable: int64;
+  filterable: int64;
+  sparse: bool;
+  page_type: RapiType*;
 }
 
 export struct RapiSort {
-  field: int32;          // field index in the item type
+  field: int32;
   desc: bool;
 }
 
 export struct RapiFilter {
   field: int32;
-  op: int32;             // RAPI_F_*
-  text: string;          // the value as given
-  i: int64;              // parsed, for integers and booleans
-  f: float64;            // parsed, for numbers
-  list: string*;         // RAPI_F_IN: the items
+  op: int32;
+  text: string;
+  i: int64;
+  f: float64;
+  list: string*;
   n: int64;
 }
 
-/// One request's checked query.
 export struct RapiQuery {
   listing: RapiListing*;
   limit: int64;
   offset: int64;
-  after: int64;          // cursor pages: items with id greater than this
+  after: int64;
   has_after: bool;
   sorts: RapiSort[4];
   nsorts: int32;
   filters: RapiFilter[8];
   nfilters: int32;
-  mask: int64;           // fields to write, -1 for all
-  total: int64;          // set by rapi_query_apply: items after filtering
-  next_after: int64;     // cursor pages: the cursor for the next page, -1 at the end
+  mask: int64;  // fields to write, -1 for all
+  total: int64;
+  next_after: int64;  // cursor pages: the cursor for the next page, -1 at the end
 }
 
 fn rapi__mask_of(t: RapiType*, names: string) -> int64 {
@@ -108,8 +83,6 @@ fn rapi__mask_of(t: RapiType*, names: string) -> int64 {
   return m;
 }
 
-/// Makes `op` a list operation over items of type `t` with limit/offset pages
-/// (`def_limit` items unless the caller asks, at most `max_limit`).
 export fn rapi_listing(op: RapiOp*, t: RapiType*, def_limit: int64, max_limit: int64) -> RapiListing* {
   var l: RapiListing* = (RapiListing*)calloc(1, sizeof(RapiListing));
   l->type = t;
@@ -131,11 +104,9 @@ export fn rapi_listing(op: RapiOp*, t: RapiType*, def_limit: int64, max_limit: i
   return l;
 }
 
-/// Uses cursor pages on the item's "id" field (int64, ascending) instead of offsets.
 export fn rapi_listing_cursor(op: RapiOp*, l: RapiListing*) {
   l->cursor = true;
   if (op == 0) { return; }
-  // Replace "offset" with "cursor".
   for i in 0..op->nparams {
     if (rz_str_eq(op->params[i].name, "offset")) {
       op->params[i].name = "cursor";
@@ -174,10 +145,8 @@ export fn rapi_listing_fields(op: RapiOp*, l: RapiListing*) {
   rapi_query(op, "fields", rapi_string_t(), false, "Comma-separated members to include in each item");
 }
 
-// ---------------------------------------------------------------------------
 // Cursors: base64url (RFC 4648 section 5, no padding) of the decimal id.
 // Opaque to callers; not signed, so treat a cursor as a hint, not a credential.
-// ---------------------------------------------------------------------------
 
 fn rapi__b64_val(c: int32) -> int32 {
   if (c >= 65 && c <= 90) { return c - 65; }
@@ -188,7 +157,6 @@ fn rapi__b64_val(c: int32) -> int32 {
   return -1;
 }
 
-/// The cursor text for id `after`.
 export fn rapi_cursor_encode(after: int64, arena: RzArena*) -> string {
   var digits: string = rz_int_str(after);
   var alpha: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -213,7 +181,6 @@ export fn rapi_cursor_encode(after: int64, arena: RzArena*) -> string {
   return out;
 }
 
-/// Reads a cursor made by rapi_cursor_encode. False when it is not one.
 export fn rapi_cursor_decode(s: string, out: int64*) -> bool {
   var n: int64 = (int64)s.length;
   if (n == 0 || n > 28 || n % 4 == 1) { return false; }
@@ -240,10 +207,6 @@ export fn rapi_cursor_decode(s: string, out: int64*) -> bool {
   return rapi_parse_int(rz_str_view(&buf[0], k), out) && *out >= 0;
 }
 
-// ---------------------------------------------------------------------------
-// Parsing
-// ---------------------------------------------------------------------------
-
 fn rapi__bad(r: RapiReq*, name: string, detail: string) {
   rapi_errors_param(r->errs, "query", name, rz_arena_str(r->ctx->arena, detail));
 }
@@ -260,7 +223,6 @@ fn rapi__filter_op(s: string) -> int32 {
   return 0;
 }
 
-// Checks one filter value against the field type; fills i/f.
 fn rapi__filter_value(r: RapiReq*, t: RapiType*, f: RapiFilter*, text: string, name: string) -> bool {
   var arena: RzArena* = r->ctx->arena;
   if (t->kind == RAPI_T_INT) {
@@ -291,7 +253,6 @@ fn rapi__filter_value(r: RapiReq*, t: RapiType*, f: RapiFilter*, text: string, n
 }
 
 fn rapi__parse_filter(r: RapiReq*, q: RapiQuery*, l: RapiListing*, name: string, value: string) {
-  // name is filter[field] or filter[field][op]
   var rest: string = rz_str_from(name, 6);
   if (rest.length < 3 || rest.chars[0] != 91) { rapi__bad(r, name, "use filter[field]=value"); return; }
   var close: int64 = rz_str_find_byte(rest, 93);
@@ -364,8 +325,6 @@ fn rapi__parse_sort(r: RapiReq*, q: RapiQuery*, l: RapiListing*, value: string) 
   }
 }
 
-/// Checks the list query of request `r` into `q`. Returns RAPI_NEXT, or sends a 400
-/// problem naming every mistake and returns 400.
 export fn rapi_query_parse(r: RapiReq*, q: RapiQuery*) -> int32 {
   memset((rawptr)q, 0, sizeof(RapiQuery));
   q->mask = -1;
@@ -420,10 +379,6 @@ export fn rapi_query_parse(r: RapiReq*, q: RapiQuery*) -> int32 {
   return RAPI_NEXT;
 }
 
-// ---------------------------------------------------------------------------
-// Applying a query to records in memory
-// ---------------------------------------------------------------------------
-
 fn rapi__str_at(rec: rawptr, f: RapiField*) -> string { return *(string*)((uint8*)rec + f->offset); }
 
 fn rapi__int_at(rec: rawptr, f: RapiField*) -> int64 {
@@ -441,7 +396,6 @@ fn rapi__num_at(rec: rawptr, f: RapiField*) -> float64 {
   return (float64)rapi__int_at(rec, f);
 }
 
-// -1, 0 or 1 comparing field f of a and b.
 fn rapi__cmp_field(f: RapiField*, a: rawptr, b: rawptr) -> int32 {
   var k: int32 = f->type->kind;
   if (k == RAPI_T_STRING) { return rz_str_cmp(rapi__str_at(a, f), rapi__str_at(b, f)); }
@@ -533,7 +487,6 @@ fn rapi__cmp_items(q: RapiQuery*, t: RapiType*, a: rawptr, b: rawptr) -> int32 {
   return 0;
 }
 
-// Stable merge sort of idx[0..n) by the query's sort fields.
 fn rapi__sort(q: RapiQuery*, t: RapiType*, items: uint8*, idx: int32*, tmp: int32*, n: int64) {
   var width: int64 = 1;
   var src: int32* = idx;
@@ -570,10 +523,6 @@ fn rapi__sort(q: RapiQuery*, t: RapiType*, items: uint8*, idx: int32*, tmp: int3
   if (src != idx) { memcpy((rawptr)idx, (rawptr)src, n * 4); }
 }
 
-/// Runs q over `n` records of type `t` stored back to back at `items`: filters,
-/// sorts, then takes one page. The page is copied into the request arena.
-/// out_items / out_n receive the page; q->total the count after filtering;
-/// q->next_after the next cursor (cursor pages, -1 at the end).
 /// returns: false when the arena ran out
 export fn rapi_query_apply(q: RapiQuery*, t: RapiType*, items: rawptr, n: int64, arena: RzArena*, out_items: rawptr*, out_n: int64*) -> bool {
   var base: uint8* = (uint8*)items;
@@ -609,10 +558,6 @@ export fn rapi_query_apply(q: RapiQuery*, t: RapiType*, items: rawptr, n: int64,
   *out_n = count;
   return true;
 }
-
-// ---------------------------------------------------------------------------
-// Sending a page
-// ---------------------------------------------------------------------------
 
 // The request URL with limit/offset/cursor replaced.
 fn rapi__page_url(r: RapiReq*, limit: int64, offset: int64, cursor: string) -> string {
@@ -658,7 +603,6 @@ fn rapi__link(b: RzBuf*, url: string, rel: string) {
   rz_buf_add_byte(b, 34);
 }
 
-/// Sends one page from rapi_query_apply with status 200, the envelope and a Link header.
 export fn rapi_json_page(r: RapiReq*, q: RapiQuery*, t: RapiType*, items: rawptr, n: int64) -> int32 {
   var arena: RzArena* = r->ctx->arena;
   var cursor_mode: bool = q->listing != 0 && q->listing->cursor;

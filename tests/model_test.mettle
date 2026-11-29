@@ -1,4 +1,3 @@
-// @rapi_model: a struct's API type written by the compiler.
 import "std/mem";
 import "raize_api/raize_api";
 import "raize_api/types/model";

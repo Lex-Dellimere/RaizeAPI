@@ -1,14 +1,5 @@
 // raize_api/types/format: checks for string formats and UTF-8.
-//
-// date-time  RFC 3339 section 5.6 ("2026-11-05T09:30:00Z", offsets, fractions)
-// date       RFC 3339 full-date
-// email      a practical subset of RFC 5322 addr-spec: local@domain, no spaces
-// uuid       RFC 9562 text form, 8-4-4-4-12 hex digits
-// uri        RFC 3986: a scheme, then ':'
-// Other formats are documentation only, as JSON Schema 2020-12 allows.
 
-/// Counts UTF-8 code points in s, or returns -1 when s is not valid UTF-8
-/// (RFC 3629: no overlongs, no surrogates, nothing above U+10FFFF).
 export fn rapi_utf8_count(s: string) -> int64 {
   var n: int64 = 0;
   var i: int64 = 0;
@@ -120,8 +111,6 @@ export fn rapi_is_uuid(s: string) -> bool {
   return true;
 }
 
-/// A practical email check: one '@', a non-empty local part, a domain with a dot
-/// inside it, no spaces or control characters, at most 254 bytes.
 export fn rapi_is_email(s: string) -> bool {
   var n: int64 = (int64)s.length;
   if (n < 3 || n > 254) { return false; }

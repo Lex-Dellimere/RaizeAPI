@@ -1,12 +1,4 @@
 // raize_api/route/dispatch: one request through an API.
-//
-//   edge hooks -> match -> 404 / 405 / OPTIONS -> before hooks -> parameters (400)
-//   -> body: size (413), media type (415), JSON (400), checks (422) -> handler
-//   -> after hooks
-//
-// Matching picks, among the templates that fit the path, the one with literal text
-// at the earliest segment where they differ ("/tasks/new" beats "/tasks/{id}"), the
-// same priority raize's router uses. HEAD runs the GET operation.
 import "std/mem";
 import "raize_core/str/str";
 import "raize_core/context/context";
@@ -23,10 +15,6 @@ import "../openapi/openapi";
 import "api";
 import "request";
 
-/// Makes an API under `base` ("/api"; "" serves from the root) and, when `app` is not
-/// 0, mounts it on raize: one route per verb, `<base>/*rest`, so the API's own matcher
-/// answers every path under base, with problem details for 404 and 405.
-/// Call it in the declaration function, then declare operations.
 export fn rapi_new(app: RzApp*, base: string, title: string, version: string) -> RapiApi* {
   var api: RapiApi* = rapi__api_alloc(app, base, title, version);
   if (app != 0) {
@@ -41,8 +29,6 @@ export fn rapi_new(app: RzApp*, base: string, title: string, version: string) ->
   return api;
 }
 
-// The raize handler behind every mounted API: picks the API with the longest base
-// that holds the path.
 fn rapi__entry(ctx: RzContext*) -> int32 {
   var n: int32 = 0;
   var apis: RapiApi** = rapi__apis(&n);
@@ -93,7 +79,6 @@ fn rapi__fits(op: RapiOp*, segs: string*, n: int32) -> bool {
   return true;
 }
 
-// True when a has literal text earlier than b (a wins).
 fn rapi__beats(a: RapiOp*, b: RapiOp*) -> bool {
   for i in 0..a->nsegs {
     if (a->is_param[i] != b->is_param[i]) { return !a->is_param[i]; }
@@ -101,8 +86,6 @@ fn rapi__beats(a: RapiOp*, b: RapiOp*) -> bool {
   return false;
 }
 
-/// The verbs served at `rel` (a path under the base), as an Allow value
-/// ("GET, HEAD, POST"), or "" when no operation fits the path.
 export fn rapi_allowed(api: RapiApi*, rel: string) -> string {
   var segs: string[16];
   var n: int32 = rapi__path_segs(rel, &segs[0]);
@@ -132,7 +115,6 @@ export fn rapi_allowed(api: RapiApi*, rel: string) -> string {
   return out;
 }
 
-/// The part of the request path under the API's base ("/v1/tasks/7").
 export fn rapi_rel_path(api: RapiApi*, ctx: RzContext*) -> string {
   var path: string = ctx->req->path;
   var rel: string = rz_str_from(path, (int64)api->base.length);
@@ -191,8 +173,6 @@ fn rapi__body(r: RapiReq*) -> int32 {
   return RAPI_NEXT;
 }
 
-/// Serves one request with `api`. raize calls this through the mounted routes; tests
-/// and other front ends may call it directly with a prepared context.
 /// returns: the response status
 export fn rapi_handle(api: RapiApi*, ctx: RzContext*) -> int32 {
   for i in 0..api->nedges {

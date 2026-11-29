@@ -18,7 +18,6 @@ import "http";
   prio: int32;
 }
 
-// A JSON text of about 6 KB that compresses well.
 fn big_text() -> string {
   var b: RzBuf* = rz_buf_new();
   rz_buf_add(b, "{{\"items\":[");
@@ -29,7 +28,6 @@ fn big_text() -> string {
   return rz_buf_take(b);
 }
 
-// About 1.2 KB that does not compress (bytes from a small generator).
 fn noise_text() -> string {
   var b: RzBuf* = rz_buf_new();
   var x: uint32 = 2463534242;
@@ -133,10 +131,8 @@ fn get(api: RapiApi*, path: string, headers: string) -> THttp* {
   return h;
 }
 
-// The response body as bytes.
 fn body_of(h: THttp*) -> string { return t_body(h); }
 
-// True when the response body decodes with `coding` back to `want`.
 fn round_trip(h: THttp*, coding: string, want: string) -> bool {
   var b: string = body_of(h);
   var out: PressBuf;
@@ -150,8 +146,6 @@ fn round_trip(h: THttp*, coding: string, want: string) -> bool {
   return same;
 }
 
-// Request headers for a JSON body with the given Content-Encoding (built by hand so the
-// newline is certain).
 fn enc_headers(coding: string) -> string {
   var b: RzBuf* = rz_buf_new();
   rz_buf_add(b, "Content-Type: application/json");
@@ -161,7 +155,6 @@ fn enc_headers(coding: string) -> string {
   return rz_buf_take(b);
 }
 
-// A POST /v1/tasks (or other path) with a body, compressed by `coding`.
 fn post_packed(api: RapiApi*, path: string, coding: string, json: string) -> THttp* {
   var out: PressBuf;
   var rc: int32 = PRESS_OK;
@@ -234,7 +227,6 @@ fn test_accept_q() {
   t_eq("q after parameter", rapi_accept_q("application/json;charset=utf-8;q=0.4", "application/json;charset=utf-8"), 400);
   t_eq("accept-ext ignored", rapi_accept_q("application/json;q=0.5;ext=1", j), 500);
 
-  // Bad syntax: the element is skipped; with nothing else usable the header counts as absent.
   t_eq("q 0.0001 skipped", rapi_accept_q("text/html, application/json;q=0.0001", j), 0);
   t_eq("q 0.0001 alone", rapi_accept_q("application/json;q=0.0001", j), 1000);
   t_eq("q 1.5 skipped", rapi_accept_q("text/html, application/json;q=1.5", j), 0);
@@ -251,11 +243,9 @@ fn test_accept_q() {
   t_eq("star slash name", rapi_accept_q("text/html, */json", j), 0);
   t_eq("empty parts", rapi_accept_q(",, application/json;q=0.4 ,,", j), 400);
 
-  // Whitespace.
   t_eq("tabs and spaces", rapi_accept_q("\t text/html ,\t application/json \t;\t q=0.3 \t", j), 300);
   t_eq("q spaces around equals", rapi_accept_q("application/json;q = 0.3", j), 300);
 
-  // Parameters.
   var jc: string = "application/json;charset=utf-8";
   t_eq("param range vs plain media", rapi_accept_q("application/json;charset=utf-8;q=0.3, application/json;q=0.9", j), 900);
   t_eq("param range vs param media", rapi_accept_q("application/json;charset=utf-8;q=0.3, application/json;q=0.9", jc), 300);
@@ -266,7 +256,6 @@ fn test_accept_q() {
   t_eq("unterminated quote", rapi_accept_q("text/html;x=\"abc, application/json", j), 0);
   t_eq("param without value", rapi_accept_q("text/html, application/json;charset", j), 0);
 
-  // The media argument itself.
   t_eq("bad media", rapi_accept_q("*/*", "json"), 0);
   t_eq("empty media", rapi_accept_q("*/*", ""), 0);
 }
@@ -336,7 +325,6 @@ fn test_406(api: RapiApi*) {
   h = get(api, "/api/v1/task", "Accept: application/json;q=0.0001, text/html");
   t_eq("bad q is skipped", t_status(h), 406);
 
-  // An operation that sends CSV.
   h = get(api, "/api/v1/csv", "Accept: text/csv");
   t_eq("csv ok", t_status(h), 200);
   h = get(api, "/api/v1/csv", "Accept: application/json");
@@ -345,7 +333,6 @@ fn test_406(api: RapiApi*) {
   h = get(api, "/api/v1/csv", "Accept: application/vnd.api+json");
   t_eq("csv not +json", t_status(h), 406);
 
-  // Strange headers do not crash.
   h = get(api, "/api/v1/task", "Accept: ;;;,,,/,/*,*/,\"");
   t_eq("garbage accept", t_status(h), 200);
 }
@@ -391,7 +378,6 @@ fn test_response_compression(api: RapiApi*) {
   h = get(api, "/api/v1/big", "Accept-Encoding: ");
   t_str("empty header", t_hdr(h, "Content-Encoding"), "");
 
-  // Not compressed: small, HEAD, no body, no-transform, already encoded, no gain.
   h = get(api, "/api/v1/small", "Accept-Encoding: gzip");
   t_str("small", t_hdr(h, "Content-Encoding"), "");
   h = t_req("HEAD", "/api/v1/big", "", "", "Accept-Encoding: gzip");
@@ -410,12 +396,10 @@ fn test_response_compression(api: RapiApi*) {
   t_str("no gain", t_hdr(h, "Content-Encoding"), "");
   t_eq("noise length", (int64)t_body(h).length, 1200);
 
-  // Errors are compressed too when they are big enough; small ones are left.
   h = get(api, "/api/v1/nothing", "Accept-Encoding: gzip");
   t_eq("404", t_status(h), 404);
   t_str("404 small", t_hdr(h, "Content-Encoding"), "");
 
-  // ETag: strong becomes weak, weak stays.
   h = get(api, "/api/v1/tagged", "Accept-Encoding: gzip");
   t_str("tagged coding", t_hdr(h, "Content-Encoding"), "gzip");
   t_str("etag weakened", t_hdr(h, "ETag"), "W/\"v1\"");
@@ -424,7 +408,6 @@ fn test_response_compression(api: RapiApi*) {
   h = get(api, "/api/v1/weak", "Accept-Encoding: gzip");
   t_str("weak stays", t_hdr(h, "ETag"), "W/\"v2\"");
 
-  // A lower limit for what is worth compressing.
   rapi_use_compression(api, 10);
   h = get(api, "/api/v1/small", "Accept-Encoding: gzip");
   t_str("tiny but compressible: no gain", t_hdr(h, "Content-Encoding"), "");
@@ -451,13 +434,11 @@ fn test_request_compression(api: RapiApi*) {
   t_eq("stacked request", t_status(h), 201);
   t_has("stacked request body", t_body(h), "\"title\":\"buy milk\"");
 
-  // identity and no coding leave the body alone.
   h = post_raw(api, "identity", json);
   t_eq("identity", t_status(h), 201);
   h = post_raw(api, "gzip, identity", json);
   t_eq("identity listed but data plain", t_status(h), 400);
 
-  // Unknown codings.
   h = post_raw(api, "br", json);
   t_eq("br", t_status(h), 415);
   t_str("415 accept-encoding", t_hdr(h, "Accept-Encoding"), "gzip, deflate, zstd");
@@ -506,7 +487,6 @@ fn test_request_compression(api: RapiApi*) {
   t_eq("truncated deflate", t_status(h), 400);
   press_buf_free(&packed);
 
-  // Every cut of a valid gzip body: an answer each time, no crash.
   press_gzip_compress(json.chars, (int64)json.length, 6, &packed);
   var bad: int64 = 0;
   var cut: int64 = 0;
@@ -518,7 +498,6 @@ fn test_request_compression(api: RapiApi*) {
   t_eq("every truncation is a 400", bad, 0);
   press_buf_free(&packed);
 
-  // Limits: the operation's limit, then the room in the request arena.
   var big: RzBuf* = rz_buf_new();
   rz_buf_add(big, "{{\"title\":\"");
   rz_buf_add_repeat(big, 97, 500);
@@ -547,7 +526,6 @@ fn test_request_compression(api: RapiApi*) {
   rapi_max_body(api, 1048576);
   rz_buf_free(big);
 
-  // A big run of zeros is a typical bomb: tiny input, huge output.
   big = rz_buf_new();
   rz_buf_add_repeat(big, 0, 3000000);
   packed.data = (uint8*)0;

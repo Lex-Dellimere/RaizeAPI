@@ -23,7 +23,6 @@ fn go(api: RapiApi*, verb: string, path: string, query: string, body: string, hd
 
 fn key(k: string) -> string { return "Idempotency-Key: \"{k}\"\nContent-Type: application/json"; }
 
-// Sets the caller from X-User, as an auth hook would.
 fn who(r: RapiReq*) -> int32 {
   r->subject = rz_arena_str(r->ctx->arena, rz_ctx_header(r->ctx, "X-User"));
   return RAPI_NEXT;
@@ -50,15 +49,12 @@ fn missing(r: RapiReq*) -> int32 {
   return rapi_fail(r, 404, "no such order");
 }
 
-// 500 the first time, then 201.
 fn flaky(r: RapiReq*) -> int32 {
   g_flaky = g_flaky + 1;
   if (g_flaky == 1) { return rapi_fail(r, 500, "boom"); }
   return rapi_json_text(r, 201, "{{\"ok\":true}");
 }
 
-// While this request is in flight the same request comes in again (what a second
-// worker thread would see).
 fn slow(r: RapiReq*) -> int32 {
   g_runs = g_runs + 1;
   var h: THttp* = go(g_api, "POST", "/api/slow", "", "{{\"a\":1}", key("slow-1"));
@@ -67,7 +63,6 @@ fn slow(r: RapiReq*) -> int32 {
   return rapi_json_text(r, 201, "{{\"done\":true}");
 }
 
-// A different key arrives while the only slot is taken.
 fn crowded(r: RapiReq*) -> int32 {
   var h: THttp* = go(g_api2, "POST", r->ctx->req->path, "", "", key("other"));
   g_inner = t_status(h);
@@ -144,7 +139,6 @@ fn main() -> int32 {
   t_str("no decl errors", rapi_error(g_api), "");
   t_str("no decl errors small", rapi_error(g_api2), "");
 
-  // The header value.
   parse_ok("quoted", "\"8e03978e-40d5-43e8-bc93-6894a57f9324\"", "8e03978e-40d5-43e8-bc93-6894a57f9324");
   parse_ok("escapes", "\"a\\\"b\\\\c\"", "a\"b\\c");
   parse_ok("spaces", "\"a b\"", "a b");
@@ -169,7 +163,6 @@ fn main() -> int32 {
   parse_bad("bare with quote", "a\"b");
   parse_bad("params", "\"a\";p=1");
 
-  // Missing key.
   var h: THttp* = go(g_api, "POST", "/api/orders", "", "{{\"a\":1}", "Content-Type: application/json");
   t_eq("missing key", t_status(h), 400);
   t_str("missing key type", t_hdr(h, "Content-Type"), "application/problem+json");
@@ -178,7 +171,6 @@ fn main() -> int32 {
   t_eq("handler not run", g_runs, 0);
   t_eq("nothing reserved", rapi_idem_count(g_api), 0);
 
-  // First call, retry, replay.
   h = go(g_api, "POST", "/api/orders", "", "{{\"a\":1}", key("k1"));
   t_eq("first", t_status(h), 201);
   t_eq("first ran", g_runs, 1);
@@ -198,7 +190,6 @@ fn main() -> int32 {
   t_str("retry again", t_body(h), "{{\"n\":1}");
   t_eq("still one entry", rapi_idem_count(g_api), 1);
 
-  // The same key with another request.
   h = go(g_api, "POST", "/api/orders", "", "{{\"a\":2}", key("k1"));
   t_eq("other body", t_status(h), 422);
   t_str("other body type", t_hdr(h, "Content-Type"), "application/problem+json");
@@ -210,20 +201,17 @@ fn main() -> int32 {
   t_eq("other path", t_status(h), 422);
   t_eq("none of them ran", g_runs, 1);
 
-  // A different key runs the handler.
   h = go(g_api, "POST", "/api/orders", "", "{{\"a\":1}", key("k2"));
   t_eq("new key", t_status(h), 201);
   t_eq("new key ran", g_runs, 2);
   t_str("new key body", t_body(h), "{{\"n\":2}");
 
-  // A bare token works the same way.
   h = go(g_api, "POST", "/api/orders", "", "", "Idempotency-Key: bare-1");
   t_eq("bare", t_status(h), 201);
   h = go(g_api, "POST", "/api/orders", "", "", "Idempotency-Key: bare-1");
   t_str("bare replayed", t_hdr(h, "Idempotent-Replayed"), "true");
   var runs: int32 = g_runs;
 
-  // Bad headers.
   var bad: string[8] = ["\"open", "\"a\"x", "\"\"", "\"a\\qb\"", "", "a b", "\"a\", \"b\"", "\"café\""];
   for i in 0..8 {
     h = go(g_api, "POST", "/api/orders", "", "", "Idempotency-Key: {bad[i]}");
@@ -239,7 +227,6 @@ fn main() -> int32 {
   runs = runs + 1;
   t_eq("bad headers did not run", g_runs, runs);
 
-  // Optional keys, and operations that do not take part.
   h = go(g_api, "POST", "/api/optional", "", "", "");
   t_eq("optional without key", t_status(h), 200);
   h = go(g_api, "POST", "/api/optional", "", "", "Idempotency-Key: \"o1\"");
@@ -254,7 +241,6 @@ fn main() -> int32 {
   t_eq("off runs every time", g_runs, runs + 2);
   t_str("off not replayed", t_hdr(h, "Idempotent-Replayed"), "");
 
-  // Responses without a body, and errors below 500, are replayed too.
   h = go(g_api, "POST", "/api/nothing", "", "", key("n1"));
   t_eq("no content", t_status(h), 204);
   runs = g_runs;
@@ -271,7 +257,6 @@ fn main() -> int32 {
   t_has("404 replay body", t_body(h), "\"detail\":\"no such order\"");
   t_str("404 replayed", t_hdr(h, "Idempotent-Replayed"), "true");
 
-  // A request still running: 409.
   runs = g_runs;
   h = go(g_api, "POST", "/api/slow", "", "{{\"a\":1}", key("slow-1"));
   t_eq("slow", t_status(h), 201);
@@ -284,7 +269,6 @@ fn main() -> int32 {
   h = go(g_api, "POST", "/api/slow", "", "{{\"a\":1}", key("slow-1"));
   t_eq("slow replay status", t_status(h), 201);
 
-  // 5xx releases the key.
   h = go(g_api, "POST", "/api/flaky", "", "", key("fl-1"));
   t_eq("flaky 500", t_status(h), 500);
   t_eq("released", g_flaky, 1);
@@ -297,7 +281,6 @@ fn main() -> int32 {
   t_eq("flaky did not run a third time", g_flaky, 2);
   t_str("flaky replayed", t_hdr(h, "Idempotent-Replayed"), "true");
 
-  // A body over 1 MiB is not kept.
   runs = g_runs;
   var before: int32 = rapi_idem_count(g_api);
   h = go(g_api, "POST", "/api/big", "", "", key("big-1"));
@@ -308,7 +291,6 @@ fn main() -> int32 {
   t_eq("big runs again", g_runs, runs + 2);
   t_str("big not replayed", t_hdr(h, "Idempotent-Replayed"), "");
 
-  // Expiry: 60 seconds.
   g_now = 5000000;
   h = go(g_api, "POST", "/api/orders", "", "{{\"e\":1}", key("exp-1"));
   runs = g_runs;
@@ -320,13 +302,11 @@ fn main() -> int32 {
   h = go(g_api, "POST", "/api/orders", "", "{{\"e\":1}", key("exp-1"));
   t_str("after expiry", t_hdr(h, "Idempotent-Replayed"), "");
   t_eq("after expiry ran", g_runs, runs + 1);
-  // An expired key can be used for another request.
   g_now = g_now + 61000;
   h = go(g_api, "POST", "/api/orders", "", "{{\"e\":2}", key("exp-1"));
   t_eq("expired key, new request", t_status(h), 201);
   t_str("expired key, not replayed", t_hdr(h, "Idempotent-Replayed"), "");
 
-  // Scoping by caller.
   runs = g_runs;
   h = go(g_api, "POST", "/api/orders", "", "{{\"s\":1}", "Idempotency-Key: \"shared\"\nX-User: alice");
   t_eq("alice", t_status(h), 201);
@@ -346,7 +326,6 @@ fn main() -> int32 {
   h = go(g_api, "POST", "/api/orders", "", "{{\"s\":1}", "Idempotency-Key: \"shared\"");
   t_str("anonymous is its own scope", t_hdr(h, "Idempotent-Replayed"), "");
 
-  // A full table: the oldest completed entry goes (capacity 2).
   runs = g_runs;
   h = go(g_api2, "POST", "/small/orders", "", "", key("a"));
   h = go(g_api2, "POST", "/small/orders", "", "", key("b"));
@@ -361,7 +340,6 @@ fn main() -> int32 {
   h = go(g_api2, "POST", "/small/orders", "", "", key("a"));
   t_str("oldest was evicted", t_hdr(h, "Idempotent-Replayed"), "");
   t_eq("still two after reuse", rapi_idem_count(g_api2), 2);
-  // Expired entries go before live ones.
   g_now = g_now + 30000;
   h = go(g_api2, "POST", "/small/orders", "", "", key("d"));
   g_now = g_now + 40000;
@@ -369,14 +347,11 @@ fn main() -> int32 {
   h = go(g_api2, "POST", "/small/orders", "", "", key("d"));
   t_str("live entry kept over expired", t_hdr(h, "Idempotent-Replayed"), "true");
 
-  // A request in flight takes a slot; a second key evicts a completed entry.
   g_now = g_now + 120000;
   h = go(g_api2, "POST", "/small/orders", "", "", key("f1"));
   h = go(g_api2, "POST", "/small/crowded", "", "", key("crowd"));
   t_eq("crowded outer", t_status(h), 201);
   t_eq("room for the nested request", g_inner, 201);
-
-  // Every slot in flight: 503, and nothing in flight is evicted.
 
   var tiny: RapiApi* = rapi_new((RzApp*)0, "/tiny", "Tiny", "1");
   rapi_use_idempotency(tiny, 60, 1);
@@ -392,12 +367,10 @@ fn main() -> int32 {
   h = go(tiny, "POST", "/tiny/crowded", "", "", key("outer"));
   t_str("outer replayed", t_hdr(h, "Idempotent-Replayed"), "true");
 
-  // The OpenAPI document lists the header.
   h = go(g_api, "GET", "/api/openapi.json", "", "", "");
   t_eq("openapi", t_status(h), 200);
   t_has("openapi header", t_body(h), "\"name\":\"Idempotency-Key\",\"in\":\"header\",\"required\":true");
 
-  // Setting it up twice is a mistake.
   rapi_use_idempotency(g_api, 60, 10);
   t_has("twice", rapi_error(g_api), "twice");
   rapi_idempotent((RapiOp*)0, true);

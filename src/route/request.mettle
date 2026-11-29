@@ -1,8 +1,5 @@
-// raize_api/route/request: parameters from the path, query and headers, typed and
-// checked before the handler runs, and the handler's accessors for them.
-//
-// Query arrays use OpenAPI's default style (form, explode): ?tag=a&tag=b.
-// Header and path arrays use the simple style: a,b.
+// raize_api/route/request: parameters from the path, query and headers, typed and checked before the handler runs.
+// Query arrays use OpenAPI's default style (form, explode): ?tag=a&tag=b. Header and path arrays use the simple style: a,b.
 import "std/mem";
 import "json";
 import "raize_core/str/str";
@@ -80,14 +77,11 @@ fn rapi__in_word(in: int32) -> string {
   return "header";
 }
 
-/// One decoded query pair.
 export struct RapiPair {
   name: string;
   value: string;
 }
 
-/// Every name=value pair of the request's query, percent-decoded ('+' is a space),
-/// in order, in the request arena. Returns the count; *out gets the pairs.
 export fn rapi_query_pairs(r: RapiReq*, out: RapiPair**) -> int32 {
   var arena: RzArena* = r->ctx->arena;
   var q: string = r->ctx->req->query;
@@ -124,7 +118,6 @@ export fn rapi_query_pairs(r: RapiReq*, out: RapiPair**) -> int32 {
   return n;
 }
 
-// Collects the raw texts of parameter p. Path values come from `seg`.
 fn rapi__texts(r: RapiReq*, p: RapiParam*, seg: string, out: string*, cap: int32) -> int32 {
   var arena: RzArena* = r->ctx->arena;
   var n: int32 = 0;
@@ -152,7 +145,6 @@ fn rapi__texts(r: RapiReq*, p: RapiParam*, seg: string, out: string*, cap: int32
   return n;
 }
 
-// Splits "a,b" into items (simple style), trimming spaces.
 fn rapi__split_commas(s: string, arena: RzArena*, out: string**) -> int64 {
   var count: int64 = 1;
   for i in 0..s.length {
@@ -173,8 +165,6 @@ fn rapi__split_commas(s: string, arena: RzArena*, out: string**) -> int64 {
   return count;
 }
 
-/// internal: route/dispatch. Parses every declared parameter of r->op. `segs` holds
-/// the request's path segments, in the same order as the template's.
 /// returns: true when all are valid; otherwise r->errs says why
 export fn rapi__parse_params(r: RapiReq*, segs: string*) -> bool {
   var op: RapiOp* = r->op;
@@ -214,7 +204,6 @@ export fn rapi__parse_params(r: RapiReq*, segs: string*) -> bool {
       v->set = true;
       continue;
     }
-    // Arrays.
     var items: string* = (string*)0;
     var count: int64 = 0;
     if (p->in == RAPI_IN_QUERY) {
@@ -250,11 +239,6 @@ export fn rapi__parse_params(r: RapiReq*, segs: string*) -> bool {
   return rapi_errors_count(r->errs) == 0;
 }
 
-// ---------------------------------------------------------------------------
-// Accessors for handlers. Parameters were checked before the handler ran, so a
-// declared parameter of the right type always reads back cleanly.
-// ---------------------------------------------------------------------------
-
 fn rapi__val(r: RapiReq*, name: string) -> RapiValue* {
   var op: RapiOp* = r->op;
   for i in 0..op->nparams {
@@ -272,49 +256,42 @@ export fn rapi_has(r: RapiReq*, name: string) -> bool {
   return v != 0 && v->set;
 }
 
-/// Parameter `name` as text ("" when absent).
 export fn rapi_str(r: RapiReq*, name: string) -> string {
   var v: RapiValue* = rapi__val(r, name);
   if (v == 0 || !v->set) { return ""; }
   return v->s;
 }
 
-/// Integer parameter `name` (0 when absent).
 export fn rapi_int(r: RapiReq*, name: string) -> int64 {
   var v: RapiValue* = rapi__val(r, name);
   if (v == 0 || !v->set) { return 0; }
   return v->i;
 }
 
-/// Number parameter `name` (0 when absent).
 export fn rapi_float(r: RapiReq*, name: string) -> float64 {
   var v: RapiValue* = rapi__val(r, name);
   if (v == 0 || !v->set) { return 0.0; }
   return v->f;
 }
 
-/// Boolean parameter `name` (false when absent).
 export fn rapi_bool(r: RapiReq*, name: string) -> bool {
   var v: RapiValue* = rapi__val(r, name);
   if (v == 0 || !v->set) { return false; }
   return v->i != 0;
 }
 
-/// Number of items in array parameter `name`.
 export fn rapi_count(r: RapiReq*, name: string) -> int64 {
   var v: RapiValue* = rapi__val(r, name);
   if (v == 0 || !v->set) { return 0; }
   return v->n;
 }
 
-/// Item `i` of array parameter `name` as text ("" when out of range).
 export fn rapi_str_at(r: RapiReq*, name: string, i: int64) -> string {
   var v: RapiValue* = rapi__val(r, name);
   if (v == 0 || !v->set || i < 0 || i >= v->n) { return ""; }
   return v->list[i];
 }
 
-/// Item `i` of an integer array parameter.
 export fn rapi_int_at(r: RapiReq*, name: string, i: int64) -> int64 {
   var out: int64 = 0;
   rapi_parse_int(rapi_str_at(r, name, i), &out);
@@ -324,8 +301,6 @@ export fn rapi_int_at(r: RapiReq*, name: string, i: int64) -> int64 {
 /// The decoded request body (cast it to your struct), or 0 when there was none.
 export fn rapi_body_of(r: RapiReq*) -> rawptr { return r->body; }
 
-/// True when top-level body member `name` was present (for PATCH: absent members
-/// keep their stored value).
 export fn rapi_body_has(r: RapiReq*, name: string) -> bool {
   if (r->op->body == 0) { return false; }
   var i: int32 = rapi_field_index(r->op->body, name);
@@ -333,7 +308,6 @@ export fn rapi_body_has(r: RapiReq*, name: string) -> bool {
   return (r->present & ((int64)1 << (int64)i)) != 0;
 }
 
-/// A request header ("" when absent), whether declared or not.
 export fn rapi_header(r: RapiReq*, name: string) -> string {
   return rz_req_header(r->ctx->req, name);
 }

@@ -55,7 +55,6 @@ fn get_with(api: RapiApi*, verb: string, path: string, headers: string) -> THttp
 }
 
 fn main() -> int32 {
-  // The hash: xxHash64 test vectors (seed 0), shown as the ETag.
   var a: RzArena* = rz_arena_new();
   t_str("etag empty", rapi_etag_of("", a), "\"ef46db3751d8e999\"");
   t_str("etag a", rapi_etag_of("a", a), "\"d24ec4f1a98c6e5b\"");
@@ -74,7 +73,6 @@ fn main() -> int32 {
   var api: RapiApi* = build();
   t_str("no decl errors", rapi_error(api), "");
 
-  // A plain GET gets an ETag of its body.
   var h: THttp* = get_with(api, "GET", "/api/items/5", "");
   t_eq("get", t_status(h), 200);
   var tag: string = rz_str_dup(t_hdr(h, "ETag"));
@@ -85,7 +83,6 @@ fn main() -> int32 {
   var h2: THttp* = get_with(api, "GET", "/api/items/6", "");
   t_ok("other body, other tag", t_hdr(h2, "ETag") != tag);
 
-  // If-None-Match: 304 with no body and no representation headers.
   h = get_with(api, "GET", "/api/items/5", "If-None-Match: {tag}");
   t_eq("304", t_status(h), 304);
   t_str("304 body", t_body(h), "");
@@ -132,7 +129,6 @@ fn main() -> int32 {
   t_eq("long list", t_status(h), 304);
   rz_buf_free(longv);
 
-  // A handler's own ETag is kept; other responses get none.
   h = get_with(api, "GET", "/api/own", "");
   t_str("own etag", t_hdr(h, "ETag"), "\"v7\"");
   h = get_with(api, "GET", "/api/own", "If-None-Match: \"v7\"");
@@ -151,7 +147,6 @@ fn main() -> int32 {
   h = get_with(api, "GET", "/api/items/5", "If-Match: {tag}");
   t_eq("get if-match ok", t_status(h), 200);
 
-  // If-Match for PUT (strong comparison).
   h = get_with(api, "PUT", "/api/items/5", "");
   t_eq("put without if-match", t_status(h), 200);
   h = get_with(api, "PUT", "/api/items/5", "If-Match: \"v1\"\nX-Current: \"v1\"");
@@ -181,7 +176,6 @@ fn main() -> int32 {
   h = get_with(api, "PUT", "/api/items/5", "If-Match: \nX-Current: \"v1\"");
   t_eq("empty if-match", t_status(h), 412);
 
-  // Required If-Match: 428 before the handler runs.
   g_calls = 0;
   h = get_with(api, "PUT", "/api/strict/5", "X-Current: \"v1\"");
   t_eq("428", t_status(h), 428);

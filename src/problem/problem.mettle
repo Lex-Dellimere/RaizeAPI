@@ -1,15 +1,4 @@
 // raize_api/problem: errors as RFC 9457 problem details.
-//
-//   {"type":"about:blank","title":"Not Found","status":404,"detail":"no task 7"}
-//
-// Validation failures add an "errors" member, as in RFC 9457 section 3:
-//
-//   "errors":[{"detail":"must be at least 1 characters","pointer":"#/title"}]
-//
-// `pointer` is a JSON Pointer (RFC 6901) into the body, written as a URI fragment.
-// Problems in parameters use "parameter" and "in" instead (the name and where it was).
-// Content type: application/problem+json. A problem with type "about:blank" uses the
-// status's reason phrase as its title (RFC 9457 section 4.2.1).
 import "std/mem";
 import "raize_core/str/str";
 import "raize_core/context/context";
@@ -23,20 +12,19 @@ export const RAPI_ERRORS_MAX: int32 = 32;
 
 /// One error inside a problem: what is wrong and where.
 export struct RapiError {
-  detail: string;     // "must be at least 1 characters"
-  pointer: string;    // "#/title" for a body member, "" otherwise
-  param: string;      // the parameter name, "" for a body member
-  loc: string;        // "path", "query", "header", "body"
+  detail: string;  // "must be at least 1 characters"
+  pointer: string;
+  param: string;
+  loc: string;
 }
 
 /// The errors one request collected. Strings live in the request arena.
 export struct RapiErrors {
-  items: RapiError[32];   // RAPI_ERRORS_MAX
+  items: RapiError[32];
   count: int32;
-  dropped: int32;         // errors past the limit, counted but not kept
+  dropped: int32;
 }
 
-/// Empties `e`.
 export fn rapi_errors_clear(e: RapiErrors*) {
   if (e == 0) { return; }
   e->count = 0;
@@ -73,18 +61,16 @@ export fn rapi_errors_param(e: RapiErrors*, loc: string, name: string, detail: s
   e->count = e->count + 1;
 }
 
-/// A problem to send. Zero it, set what you need, then rapi_problem_send.
 export struct RapiProblem {
-  status: int32;        // HTTP status
-  type_uri: string;     // "" means "about:blank"
-  title: string;        // "" means the status's reason phrase
-  detail: string;       // human text for this occurrence, "" to leave out
-  instance: string;     // URI of this occurrence, "" to leave out
-  errors: RapiErrors*;  // 0 for none
-  extra_json: string;   // more members, already JSON without braces ("\"balance\":30"), or ""
+  status: int32;
+  type_uri: string;
+  title: string;
+  detail: string;
+  instance: string;
+  errors: RapiErrors*;
+  extra_json: string;  // more members, already JSON without braces ("\"balance\":30"), or ""
 }
 
-/// Writes the problem as JSON into `b`.
 export fn rapi_problem_write(p: RapiProblem*, b: CodecBuf*) -> int32 {
   var w: CodecJson;
   codec_json_init_flags(&w, b, CODEC_JSON_LOSSY_UTF8);
@@ -140,7 +126,6 @@ export fn rapi_problem_send(ctx: RzContext*, p: RapiProblem*) -> int32 {
   return st;
 }
 
-/// Sends a plain problem: status, and a detail ("" to leave out).
 export fn rapi_problem(ctx: RzContext*, status: int32, detail: string) -> int32 {
   var p: RapiProblem;
   memset((rawptr)&p, 0, sizeof(RapiProblem));
@@ -160,8 +145,6 @@ export fn rapi_problem_typed(ctx: RzContext*, status: int32, type_uri: string, t
   return rapi_problem_send(ctx, &p);
 }
 
-/// Sends the collected errors: 422 for a body that parsed but failed checks, 400 for
-/// bad parameters or a body that is not valid JSON (`status` picks which).
 export fn rapi_problem_errors(ctx: RzContext*, status: int32, detail: string, e: RapiErrors*) -> int32 {
   var p: RapiProblem;
   memset((rawptr)&p, 0, sizeof(RapiProblem));

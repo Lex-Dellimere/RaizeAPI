@@ -44,13 +44,11 @@ fn rapi__enc(w: CodecJson*, t: RapiType*, src: rawptr, mask: int64) {
   codec_json_null(w);
 }
 
-/// Writes `src` as JSON of type `t` into the writer.
 /// mask: for objects, the top-level fields to write (bit i = field i); -1 for all.
 export fn rapi_encode_into(w: CodecJson*, t: RapiType*, src: rawptr, mask: int64) {
   rapi__enc(w, t, src, mask);
 }
 
-/// Writes an array of `n` values of type `t`, back to back at `items`.
 export fn rapi_encode_list_into(w: CodecJson*, t: RapiType*, items: rawptr, n: int64, mask: int64) {
   codec_json_array(w);
   for i in 0..n {
@@ -59,7 +57,6 @@ export fn rapi_encode_list_into(w: CodecJson*, t: RapiType*, items: rawptr, n: i
   codec_json_end(w);
 }
 
-/// `src` as JSON text in `b` (cleared first). Returns CODEC_OK or the writer's error.
 export fn rapi_encode(b: CodecBuf*, t: RapiType*, src: rawptr) -> int32 {
   codec_buf_clear(b);
   var w: CodecJson;

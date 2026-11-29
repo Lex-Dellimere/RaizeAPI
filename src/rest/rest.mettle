@@ -1,22 +1,4 @@
 // raize_api/rest: REST operations for a raize resource.
-//
-//   rapi_group(api, "/v1");
-//   rapi_resource(api, "/tasks", task_resource(), dl);
-//
-// gives, for the actions the resource declares (@read, @create, @update,
-// @destroy, @action):
-//
-//   GET    /v1/tasks           200 page (limit, offset, sort, filter, fields)
-//   GET    /v1/tasks/:id       200 record, 404
-//   POST   /v1/tasks           201 record + Location, 422
-//   PATCH  /v1/tasks/:id       200 record, 404, 422 (absent members keep their values)
-//   DELETE /v1/tasks/:id       204, 404
-//   POST   /v1/tasks/:id/name  200 record, 404, 422
-//
-// Bodies are decoded straight into the resource's record layout, and the
-// resource's own checks (@required, @min_length, @max_length) run in raize; their
-// messages come back as problem details with a JSON Pointer per field. The schemas
-// in the OpenAPI document are <Type>, <Type>Create and <Type>Update.
 import "std/mem";
 import "raize_core/str/str";
 import "raize_core/core/status";
@@ -30,23 +12,22 @@ import "../route/request";
 import "../route/respond";
 import "../query/query";
 
-/// The REST face of one resource.
 export struct RapiResource {
   api: RapiApi*;
   def: RzResourceDef*;
   dl: RzDataLayer*;
-  path: string;               // full path of the collection under the API base ("/v1/tasks")
-  record: RapiType*;          // <Type>
-  create: RapiType*;          // <Type>Create, 0 without @create
-  update: RapiType*;          // <Type>Update, 0 without @update
-  create_map: int32[16];      // create field i -> resource field
+  path: string;
+  record: RapiType*;
+  create: RapiType*;
+  update: RapiType*;
+  create_map: int32[16];
   update_map: int32[16];
   listing: RapiListing*;
 }
 
 struct RapiResOp {
   res: RapiResource*;
-  action: string;             // custom action name, "" for the others
+  action: string;
 }
 
 fn rapi__res_field_type(f: RzField*) -> RapiType* {
@@ -62,7 +43,6 @@ fn rapi__res_field_type(f: RzField*) -> RapiType* {
   return t;
 }
 
-// An input type with the fields `accept` names, at the record's offsets.
 fn rapi__res_input(def: RzResourceDef*, name: string, accept: int64, required: bool, map: int32*) -> RapiType* {
   var t: RapiType* = rapi_object_t(name, def->size);
   for i in 0..def->nfields {
@@ -75,7 +55,6 @@ fn rapi__res_input(def: RzResourceDef*, name: string, accept: int64, required: b
   return rapi_closed(t);
 }
 
-/// The API type of a resource's records (field 0, the id, read-only).
 export fn rapi_resource_type(def: RzResourceDef*) -> RapiType* {
   var t: RapiType* = rapi_object_t(def->type_name, def->size);
   for i in 0..def->nfields {
@@ -88,7 +67,6 @@ export fn rapi_resource_type(def: RzResourceDef*) -> RapiType* {
 
 fn rapi__res_of(r: RapiReq*) -> RapiResOp* { return (RapiResOp*)r->op->ud2; }
 
-// Sends the problem for a failed resource action.
 fn rapi__res_fail(r: RapiReq*, rc: int32, errs: RzErrors*) -> int32 {
   if (rc == RZ_E_NOT_FOUND) {
     var id: int64 = rapi_int(r, "id");
@@ -195,8 +173,6 @@ fn rapi__res_id(op: RapiOp*) {
   rapi_path_param(op, "id", rapi_range(rapi_int64_t(), 1, RAPI_UNSET), "The record's id");
 }
 
-/// Declares the REST operations of resource `def` stored in `dl` under `path`
-/// (inside the open group). Declares only the operations its actions allow.
 /// returns: the resource, to adjust its listing (res->listing) or types
 export fn rapi_resource(api: RapiApi*, path: string, def: RzResourceDef*, dl: RzDataLayer*) -> RapiResource* {
   var res: RapiResource* = (RapiResource*)calloc(1, sizeof(RapiResource));

@@ -1,6 +1,5 @@
-// Fuzzing: random and mutated input through the decoder, the parameter parser and
-// the whole request pipeline. Nothing may crash or hang. RAPI_FUZZ_ITERS sets the
-// rounds (default 20000).
+// Fuzzing: random and mutated input through the decoder, the parameter parser and the whole request pipeline.
+// Nothing may crash or hang. RAPI_FUZZ_ITERS sets the rounds (default 20000).
 import "std/mem";
 import "std/io";
 import "std/env";
@@ -46,7 +45,6 @@ fn seed_doc(i: int64) -> string {
   return "{{\"tags\":[{{\"name\":\"" + "\\\\\\\"" + "\"}],\"ok\":false}";
 }
 
-// Copies s into fresh bytes with a few random edits.
 fn mutate(s: string) -> string {
   var n: int64 = (int64)s.length;
   var cap: int64 = n + 16;

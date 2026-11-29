@@ -1,21 +1,4 @@
 // raize_api/negotiate: content negotiation and compression.
-//
-// Follows RFC 9110:
-//   section 12.4.2  quality values (q=0 to q=1 with at most three decimals)
-//   section 12.5.1  Accept: media ranges, parameters, the most specific range wins
-//   section 12.5.3  Accept-Encoding: codings, "identity" and "*"
-//   section 8.4     Content-Encoding (gzip, deflate, zstd), x-gzip read as gzip
-//   section 15.5.7  406 Not Acceptable
-//   section 15.5.16 415 Unsupported Media Type
-// Compression itself is gzip (RFC 1952), deflate (zlib, RFC 1950) and
-// Zstandard (RFC 8878), done by the Press library.
-//
-//   rapi_use_negotiation(api);          // 406 when the client cannot take JSON
-//   rapi_use_compression(api, 1024);    // gzip/zstd responses >= 1 KiB, decode requests
-//
-// A malformed list element (a bad q value, a missing slash) is skipped, as if the
-// client had not sent it. A non-empty header with no usable element at all counts as
-// absent.
 import "std/mem";
 import "raize_core/str/str";
 import "raize_core/context/context";
@@ -28,12 +11,6 @@ import "../route/dispatch";
 import "../problem/problem";
 import "../cors/cors";
 
-// ---------------------------------------------------------------------------
-// Parsing helpers
-// ---------------------------------------------------------------------------
-
-// Cuts `s` at the next `sep` that is outside a quoted string. Starts at *pos, moves
-// it past the separator and gives the piece in *out. False when s is used up.
 fn rapi__neg_piece(s: string, pos: int64*, sep: int32, out: string*) -> bool {
   var n: int64 = (int64)s.length;
   var i: int64 = *pos;
@@ -68,15 +45,12 @@ fn rapi__neg_token(s: string) -> bool {
   return true;
 }
 
-// The text of a parameter value without its quotes.
 fn rapi__neg_unquote(v: string) -> string {
   var n: int64 = (int64)v.length;
   if (n >= 2 && v.chars[0] == 34 && v.chars[n - 1] == 34) { return rz_str_sub(v, 1, n - 1); }
   return rz_str_sub(v, 0, n);
 }
 
-// A qvalue (RFC 9110 section 12.4.2) as 0..1000. "0", "0.5", "0.123", "1", "1.000" are
-// valid; "1.5", "0.1234", ".5", "-1" and "" are not.
 fn rapi__neg_qvalue(s: string, out: int32*) -> bool {
   var n: int64 = (int64)s.length;
   if (n == 0) { return false; }
@@ -108,7 +82,6 @@ fn rapi__neg_qvalue(s: string, out: int32*) -> bool {
   return true;
 }
 
-// Splits "name=value" (both trimmed). False without an "=" or with an empty name.
 fn rapi__neg_pair(p: string, name: string*, value: string*) -> bool {
   var eq: int64 = rz_str_find_byte(p, 61);
   if (eq <= 0) { return false; }
@@ -117,19 +90,13 @@ fn rapi__neg_pair(p: string, name: string*, value: string*) -> bool {
   return true;
 }
 
-// ---------------------------------------------------------------------------
-// Accept
-// ---------------------------------------------------------------------------
-
-// One media range of an Accept header.
 struct RapiAccItem {
-  kind: string;     // "application", or "*"
-  sub: string;      // "json", or "*"
-  params: string;   // the parameters before q, as written ("charset=utf-8")
+  kind: string;
+  sub: string;
+  params: string;
   q: int32;
 }
 
-// Reads one element ("application/json;charset=utf-8;q=0.5"). False when malformed.
 fn rapi__neg_acc_parse(elem: string, it: RapiAccItem*) -> bool {
   var pos: int64 = 0;
   var piece: string = rz_str_empty();
@@ -170,7 +137,6 @@ fn rapi__neg_acc_parse(elem: string, it: RapiAccItem*) -> bool {
   return true;
 }
 
-// Finds parameter `name` in "a=b;c=d". False when absent.
 fn rapi__neg_param_get(params: string, name: string, out: string*) -> bool {
   var pos: int64 = 0;
   var piece: string = rz_str_empty();
@@ -187,8 +153,6 @@ fn rapi__neg_param_get(params: string, name: string, out: string*) -> bool {
   return false;
 }
 
-// How specifically a range fits the media type: -1 for no fit, else higher is more
-// specific (*/* 0, type/* 16, type/subtype 32, plus one per matching parameter).
 fn rapi__neg_acc_score(it: RapiAccItem*, mk: string, ms: string, mparams: string) -> int32 {
   var score: int32 = 0;
   if (it->kind != "*") {
@@ -217,11 +181,6 @@ fn rapi__neg_acc_score(it: RapiAccItem*, mk: string, ms: string, mparams: string
 }
 
 /// The quality, 0 to 1000, that an Accept header gives `media` (RFC 9110 section 12.5.1).
-/// The most specific matching range decides: "application/json;v=2" over
-/// "application/json" over "application/*" over "*/*". An empty Accept means 1000, and
-/// so does one with no readable element. 0 means not acceptable.
-/// accept: the header value. media: one media type, with parameters if any
-///   ("application/json").
 export fn rapi_accept_q(accept: string, media: string) -> int32 {
   var all: string = rz_header_trim(accept);
   if (all.length == 0) { return 1000; }
@@ -257,10 +216,6 @@ export fn rapi_accept_q(accept: string, media: string) -> int32 {
   return best_q;
 }
 
-// ---------------------------------------------------------------------------
-// Accept-Encoding
-// ---------------------------------------------------------------------------
-
 // Same coding name, with x-gzip meaning gzip (RFC 9110 section 8.4.1.3).
 fn rapi__neg_coding_is(name: string, want: string) -> bool {
   if (rz_str_eq_ci(name, want)) { return true; }
@@ -269,11 +224,6 @@ fn rapi__neg_coding_is(name: string, want: string) -> bool {
   return false;
 }
 
-/// The quality, 0 to 1000, that an Accept-Encoding header gives `coding` ("gzip", "zstd",
-/// "identity"), RFC 9110 section 12.5.3. A named coding beats "*". "identity" is
-/// acceptable unless it is listed with q=0 or "*;q=0" excludes it. An empty header
-/// accepts only identity. Callers treat a missing header as "send identity".
-/// ae: the header value ("gzip;q=0.5, zstd, identity;q=0, *"). coding: the coding asked about.
 export fn rapi_encoding_q(ae: string, coding: string) -> int32 {
   var exact: int32 = -1;
   var star: int32 = -1;
@@ -312,16 +262,13 @@ export fn rapi_encoding_q(ae: string, coding: string) -> int32 {
   return 0;
 }
 
-// ---------------------------------------------------------------------------
 // 406: the client must be able to take what the operation sends
-// ---------------------------------------------------------------------------
 
 fn rapi__neg_ends_ci(s: string, suffix: string) -> bool {
   if (s.length < suffix.length) { return false; }
   return rz_str_eq_ci(rz_str_from(s, (int64)s.length - (int64)suffix.length), suffix);
 }
 
-// True when Accept holds a "+json" range (application/vnd.api+json) with q above 0.
 fn rapi__neg_json_suffix(accept: string) -> bool {
   var pos: int64 = 0;
   var elem: string = rz_str_empty();
@@ -384,20 +331,11 @@ fn rapi__neg_before(r: RapiReq*) -> int32 {
   return rapi_problem(ctx, 406, rz_arena_str(ctx->arena, "the server can send: {have}"));
 }
 
-/// Answers 406 Not Acceptable (RFC 9110 section 15.5.7) when the request's Accept header
-/// excludes everything the operation can send. The operation's media types come from
-/// its documented responses (JSON when it has none); application/problem+json is always
-/// counted, and a "+json" range such as application/vnd.api+json is taken for JSON.
 /// A request without Accept is never refused. The problem lists what is available.
 export fn rapi_use_negotiation(api: RapiApi*) {
   rapi_before(api, &rapi__neg_before);
 }
 
-// ---------------------------------------------------------------------------
-// Compression
-// ---------------------------------------------------------------------------
-
-// What the hooks need, kept in api->compress for the life of the app.
 struct RapiCompress {
   min_bytes: int64;
 }
@@ -422,7 +360,7 @@ fn rapi__neg_after(r: RapiReq*, status: int32) -> int32 {
   var qz: int32 = rapi_encoding_q(ae, "zstd");
   var qg: int32 = rapi_encoding_q(ae, "gzip");
   if (qz <= 0 && qg <= 0) { return status; }
-  var use_zstd: bool = qz >= qg;    // on a tie zstd wins
+  var use_zstd: bool = qz >= qg;
   var out: PressBuf;
   var rc: int32 = PRESS_OK;
   if (use_zstd) {
@@ -461,7 +399,6 @@ fn rapi__neg_after(r: RapiReq*, status: int32) -> int32 {
 fn rapi__neg_decode_one(kind: int32, src: uint8*, n: int64, out: PressBuf*) -> int32 {
   if (kind == RAPI_NEG_GZIP) { return press_gzip_decompress(src, n, out); }
   if (kind == RAPI_NEG_ZSTD) { return press_zstd_decompress_ex(src, n, out, (int64)1 << 25); }
-  // "deflate" is zlib data (RFC 9110 section 8.4.1.2); some clients send raw DEFLATE.
   var rc: int32 = rapi__neg_inflate(src, n, out, PRESS_FMT_AUTO);
   if (rc == PRESS_E_LIMIT || rc == PRESS_E_MEM || rc == PRESS_OK) { return rc; }
   press_buf_clear(out);
@@ -492,7 +429,6 @@ fn rapi__neg_kind_name(kind: int32) -> string {
   return "deflate";
 }
 
-// Marks the request's Content-Encoding as dealt with.
 fn rapi__neg_clear_encoding(req: RzRequest*) {
   for i in 0..req->header_count {
     if (rz_str_eq_ci(req->headers[i].name, "Content-Encoding")) { req->headers[i].value = "identity"; }
@@ -505,7 +441,6 @@ fn rapi__neg_before_body(r: RapiReq*) -> int32 {
   var ce: string = rz_ctx_header(ctx, "Content-Encoding");
   if (ce.length == 0 || req->body.length == 0) { return RAPI_NEXT; }
 
-  // The codings in the order they were applied. Check them all before decoding.
   var kinds: int32[4];
   var nk: int32 = 0;
   var pos: int64 = 0;
@@ -527,7 +462,6 @@ fn rapi__neg_before_body(r: RapiReq*) -> int32 {
   if (limit <= 0) { limit = r->api->max_body; }
   if (limit <= 0) { limit = 1048576; }
 
-  // Undo the last coding first.
   var cur: uint8* = req->body.chars;
   var curn: int64 = (int64)req->body.length;
   var prev: PressBuf;
@@ -563,7 +497,6 @@ fn rapi__neg_before_body(r: RapiReq*) -> int32 {
 
   var body: string = rz_str_empty();
   if (curn > 0) {
-    // The arena holds at most RZ_ARENA_MAX_BYTES for the whole request.
     if (rz_arena_used(ctx->arena) + curn + 64 > RZ_ARENA_MAX_BYTES) {
       press_buf_free(&prev);
       return rapi_problem(ctx, 413, "the body is too large to hold once decompressed");
@@ -581,17 +514,6 @@ fn rapi__neg_before_body(r: RapiReq*) -> int32 {
   return RAPI_NEXT;
 }
 
-/// Turns on compression, both ways.
-/// Responses: when the body is at least `min_bytes`, the status allows a body (not 204,
-///   205, 206, 304; not HEAD), no Content-Encoding is set yet and Cache-Control does not
-///   say no-transform, the body is compressed with the best coding the client accepts
-///   (zstd over gzip on a tie; nothing when it would not get smaller). It sets
-///   Content-Encoding, adds Vary: Accept-Encoding and turns a strong ETag into a weak one.
-/// Requests: a body with Content-Encoding gzip, x-gzip, deflate or zstd (several are
-///   undone last first) is decompressed before the handler sees it, within the
-///   operation's body limit (else the API's): 413 when larger, 400 when corrupt, and
-///   415 with an Accept-Encoding header for any other coding. The decoded body is
-///   copied into the request arena, so it must also fit there (64 KiB per request).
 /// api: the API. min_bytes: the smallest response body worth compressing.
 /// Calling it again only changes min_bytes.
 export fn rapi_use_compression(api: RapiApi*, min_bytes: int64) {

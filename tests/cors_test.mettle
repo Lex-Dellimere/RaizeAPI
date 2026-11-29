@@ -34,18 +34,15 @@ fn main() -> int32 {
   var api: RapiApi* = build();
   t_str("no decl errors", rapi_error(api), "");
 
-  // Without CORS set up nothing changes.
   var h: THttp* = get_with(api, "Origin: https://a.com");
   t_str("off: no ACAO", t_hdr(h, "Access-Control-Allow-Origin"), "");
 
   rapi_use_cors(api, "https://a.com https://b.com:8443", false, 600);
 
-  // No Origin header: not a CORS request.
   h = get_with(api, "");
   t_eq("no origin status", t_status(h), 200);
   t_str("no origin: no ACAO", t_hdr(h, "Access-Control-Allow-Origin"), "");
 
-  // An allowed origin is echoed.
   h = get_with(api, "Origin: https://a.com");
   t_eq("allowed status", t_status(h), 200);
   t_str("allowed ACAO", t_hdr(h, "Access-Control-Allow-Origin"), "https://a.com");
@@ -75,7 +72,6 @@ fn main() -> int32 {
   h = get_with(api, "Origin: https://a.com https://evil.com");
   t_str("two origins denied", t_hdr(h, "Access-Control-Allow-Origin"), "");
 
-  // Error responses carry the headers too.
   h = t_req("GET", "/api/v1/nothing", "", "", "Origin: https://a.com");
   t_eq("404 status", rapi_handle(api, &h->ctx), 404);
   t_str("404 ACAO", t_hdr(h, "Access-Control-Allow-Origin"), "https://a.com");
@@ -83,7 +79,6 @@ fn main() -> int32 {
   t_eq("405 status", rapi_handle(api, &h->ctx), 405);
   t_str("405 ACAO", t_hdr(h, "Access-Control-Allow-Origin"), "https://a.com");
 
-  // Preflight.
   h = preflight(api, "/api/v1/items",
     "Origin: https://a.com\nAccess-Control-Request-Method: POST\nAccess-Control-Request-Headers: Content-Type, X-Token");
   t_eq("preflight status", t_status(h), 204);
@@ -100,7 +95,6 @@ fn main() -> int32 {
   t_str("preflight param methods", t_hdr(h, "Access-Control-Allow-Methods"), "GET, HEAD, OPTIONS");
   t_str("preflight no request headers", t_hdr(h, "Access-Control-Allow-Headers"), "");
 
-  // A method the path does not serve.
   h = preflight(api, "/api/v1/items/7", "Origin: https://a.com\nAccess-Control-Request-Method: DELETE");
   t_eq("preflight bad method status", t_status(h), 204);
   t_str("preflight bad method: no methods", t_hdr(h, "Access-Control-Allow-Methods"), "");
@@ -110,7 +104,6 @@ fn main() -> int32 {
   h = preflight(api, "/api/v1/items", "Origin: https://a.com\nAccess-Control-Request-Method: PO ST");
   t_str("preflight bad method token", t_hdr(h, "Access-Control-Allow-Methods"), "");
 
-  // A bad header name: the list is left out.
   h = preflight(api, "/api/v1/items",
     "Origin: https://a.com\nAccess-Control-Request-Method: POST\nAccess-Control-Request-Headers: X-Ok, bad name");
   t_eq("preflight bad header status", t_status(h), 204);
@@ -120,26 +113,22 @@ fn main() -> int32 {
     "Origin: https://a.com\nAccess-Control-Request-Method: POST\nAccess-Control-Request-Headers: x-a,,  X-B ,");
   t_str("preflight header spacing", t_hdr(h, "Access-Control-Allow-Headers"), "x-a, x-b");
 
-  // A path with no operation is a 404, not a preflight answer.
   h = preflight(api, "/api/v1/missing", "Origin: https://a.com\nAccess-Control-Request-Method: GET");
   t_eq("preflight no op", t_status(h), 404);
   t_str("preflight no op methods", t_hdr(h, "Access-Control-Allow-Methods"), "");
 
-  // A denied origin gets 204 with no CORS headers.
   h = preflight(api, "/api/v1/items", "Origin: https://evil.com\nAccess-Control-Request-Method: GET");
   t_eq("preflight denied status", t_status(h), 204);
   t_str("preflight denied ACAO", t_hdr(h, "Access-Control-Allow-Origin"), "");
   t_str("preflight denied methods", t_hdr(h, "Access-Control-Allow-Methods"), "");
   t_str("preflight denied max-age", t_hdr(h, "Access-Control-Max-Age"), "");
 
-  // OPTIONS with an Origin but no Access-Control-Request-Method is an ordinary request.
   h = preflight(api, "/api/v1/items", "Origin: https://a.com");
   t_eq("plain options", t_status(h), 204);
   t_str("plain options allow", t_hdr(h, "Allow"), "GET, HEAD, POST, OPTIONS");
   t_str("plain options no methods", t_hdr(h, "Access-Control-Allow-Methods"), "");
   t_str("plain options ACAO", t_hdr(h, "Access-Control-Allow-Origin"), "https://a.com");
 
-  // max_age 0 leaves the header out; credentials always echo the origin.
   rapi_use_cors(api, "https://a.com", true, 0);
   h = preflight(api, "/api/v1/items", "Origin: https://a.com\nAccess-Control-Request-Method: GET");
   t_str("no max-age", t_hdr(h, "Access-Control-Max-Age"), "");
@@ -150,7 +139,6 @@ fn main() -> int32 {
   h = get_with(api, "Origin: https://evil.com");
   t_str("credentials denied", t_hdr(h, "Access-Control-Allow-Credentials"), "");
 
-  // "*" without credentials answers "*"; with credentials it echoes.
   rapi_use_cors(api, "*", false, 0);
   h = get_with(api, "Origin: https://anything.example");
   t_str("star ACAO", t_hdr(h, "Access-Control-Allow-Origin"), "*");
@@ -167,7 +155,6 @@ fn main() -> int32 {
   h = get_with(api, "Origin: null");
   t_str("star+credentials null", t_hdr(h, "Access-Control-Allow-Origin"), "");
 
-  // "null" works when listed.
   rapi_use_cors(api, "null https://a.com/", false, 0);
   h = get_with(api, "Origin: null");
   t_str("null listed", t_hdr(h, "Access-Control-Allow-Origin"), "null");

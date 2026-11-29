@@ -1,16 +1,4 @@
 // raize_api/cors: cross-origin resource sharing.
-//
-// Follows the WHATWG Fetch standard, "CORS protocol" (section 3.2): the
-// Access-Control-* response headers, the preflight request (OPTIONS with
-// Access-Control-Request-Method) and the Vary: Origin rule for caches.
-// Header lists follow RFC 9110 sections 5.6.1 and 12.5.5 (Vary).
-//
-//   rapi_use_cors(api, "https://app.example.com https://admin.example.com", true, 600);
-//   rapi_use_cors(api, "*", false, 0);
-//
-// The hook runs at the edge, before the request is matched, so 404 and 405
-// problems carry the same headers and a preflight is answered without an
-// operation for OPTIONS.
 import "std/mem";
 import "raize_core/str/str";
 import "raize_core/context/context";
@@ -20,20 +8,15 @@ import "raize_core/context/response";
 import "../route/api";
 import "../route/dispatch";
 
-// What the hook needs, kept in api->cors for the life of the app.
 struct RapiCors {
-  origins: string;      // the allow list, space separated
-  any: bool;            // the list holds "*"
+  origins: string;
+  any: bool;
   credentials: bool;
-  max_age: int64;       // seconds, 0 to leave Access-Control-Max-Age out
+  max_age: int64;  // seconds, 0 to leave Access-Control-Max-Age out
 }
 
-// The response headers a browser script may read (Fetch: Access-Control-Expose-Headers).
 const RAPI_CORS_EXPOSE: string = "Location, ETag, Link, Retry-After, RateLimit, RateLimit-Policy, Deprecation, Sunset, Idempotent-Replayed";
 
-/// Adds `token` to the response's Vary header (RFC 9110 section 12.5.5) unless it is
-/// already listed or Vary is "*". Existing values are kept.
-/// ctx: the request being answered. token: a header name such as "Origin".
 export fn rapi_vary_add(ctx: RzContext*, token: string) {
   var cur: string = rz_resp_header_get(ctx->resp, "Vary");
   if (cur.length == 0) {
@@ -49,7 +32,6 @@ export fn rapi_vary_add(ctx: RzContext*, token: string) {
   rz_buf_free(b);
 }
 
-// Space (or comma, tab, newline) separated words.
 fn rapi__cors_word(s: string, pos: int64*, out: string*) -> bool {
   var n: int64 = (int64)s.length;
   var i: int64 = *pos;
@@ -72,7 +54,6 @@ fn rapi__cors_word(s: string, pos: int64*, out: string*) -> bool {
   return true;
 }
 
-// True for a plausible serialized origin: visible ASCII, no spaces, not huge.
 fn rapi__cors_origin_ok(origin: string) -> bool {
   var n: int64 = (int64)origin.length;
   if (n == 0 || n > 512) { return false; }
@@ -83,8 +64,6 @@ fn rapi__cors_origin_ok(origin: string) -> bool {
   return true;
 }
 
-// True when the origin is in the allow list. "null" must be listed by name; "*"
-// does not cover it. Origins compare without case, ignoring a trailing slash.
 fn rapi__cors_allowed(st: RapiCors*, origin: string) -> bool {
   if (!rapi__cors_origin_ok(origin)) { return false; }
   var is_null: bool = origin == "null";
@@ -104,8 +83,6 @@ fn rapi__cors_allowed(st: RapiCors*, origin: string) -> bool {
   return false;
 }
 
-// The method named by Access-Control-Request-Method must be a token and be one of
-// the verbs in `methods` ("GET, HEAD, POST, OPTIONS"). Methods are case sensitive.
 fn rapi__cors_method_ok(methods: string, verb: string) -> bool {
   if (verb.length == 0 || verb.length > 32) { return false; }
   for k in 0..verb.length {
@@ -123,8 +100,6 @@ fn rapi__cors_method_ok(methods: string, verb: string) -> bool {
   return false;
 }
 
-// Access-Control-Request-Headers: checks every name is a token and lists them in
-// lower case. Returns "" (nothing owned) when the list is empty or has a bad name.
 fn rapi__cors_header_list(ctx: RzContext*, raw: string) -> string {
   var b: RzBuf* = rz_buf_new();
   var good: bool = true;
@@ -150,10 +125,9 @@ fn rapi__cors_header_list(ctx: RzContext*, raw: string) -> string {
   return out;
 }
 
-// The preflight answer for an allowed origin (Fetch: CORS-preflight request).
 fn rapi__cors_preflight(st: RapiCors*, api: RapiApi*, ctx: RzContext*, asked: string) -> int32 {
   var methods: string = rapi_allowed(api, rapi_rel_path(api, ctx));
-  if (methods.length == 0) { return RAPI_NEXT; }    // no operation here: the 404 path
+  if (methods.length == 0) { return RAPI_NEXT; }
   var verb: string = rz_header_trim(asked);
   if (rapi__cors_method_ok(methods, verb)) {
     rz_ctx_set_header(ctx, "Access-Control-Allow-Methods", methods);
@@ -172,7 +146,6 @@ fn rapi__cors_preflight(st: RapiCors*, api: RapiApi*, ctx: RzContext*, asked: st
   return rz_ctx_empty(ctx, 204);
 }
 
-// The edge hook.
 fn rapi__cors_edge(api: RapiApi*, ctx: RzContext*) -> int32 {
   var st: RapiCors* = (RapiCors*)api->cors;
   if (st == 0) { return RAPI_NEXT; }
@@ -182,7 +155,6 @@ fn rapi__cors_edge(api: RapiApi*, ctx: RzContext*) -> int32 {
   var preflight: bool = ctx->req->verb == "OPTIONS" && asked.length > 0;
   rapi_vary_add(ctx, "Origin");
   if (!rapi__cors_allowed(st, origin)) {
-    // No CORS headers: the browser refuses the response by itself.
     if (preflight) { return rz_ctx_empty(ctx, 204); }
     return RAPI_NEXT;
   }
@@ -197,13 +169,8 @@ fn rapi__cors_edge(api: RapiApi*, ctx: RzContext*) -> int32 {
   return rapi__cors_preflight(st, api, ctx, asked);
 }
 
-/// Turns on CORS for every request under the API.
-/// origins: space-separated exact origins ("https://a.com https://b.com"), or "*" for
-///   any origin. "null" is only allowed when listed.
-/// credentials: allow cookies and Authorization (Access-Control-Allow-Credentials).
-///   With credentials the request's origin is always echoed, never "*".
+/// With credentials the request's origin is always echoed, never "*".
 /// max_age: seconds a browser may cache a preflight answer, 0 to leave it out.
-/// Calling it again changes the settings.
 export fn rapi_use_cors(api: RapiApi*, origins: string, credentials: bool, max_age: int64) {
   var st: RapiCors* = (RapiCors*)api->cors;
   var fresh: bool = st == 0;

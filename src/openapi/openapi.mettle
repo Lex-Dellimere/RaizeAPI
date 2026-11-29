@@ -1,11 +1,4 @@
 // raize_api/openapi: the OpenAPI 3.1 document of an API, and a docs page.
-//
-// Schemas are JSON Schema 2020-12 (OpenAPI 3.1's dialect). Named object types go
-// to components/schemas and are used through $ref. Every operation also documents
-// its error responses as RFC 9457 problem details (application/problem+json).
-//
-// Served at <base>/openapi.json and <base>/docs unless moved or turned off with
-// rapi_docs_at. The docs page loads Swagger UI from a CDN (rapi_docs_cdn changes it).
 import "std/mem";
 import "raize_core/str/str";
 import "raize_core/context/context";
@@ -45,7 +38,6 @@ fn rapi__type_word(k: int32) -> string {
   return "";
 }
 
-// Writes the schema members of t (inside an open object).
 fn rapi__schema_members(d: RapiDoc*, t: RapiType*) {
   var w: CodecJson* = &d->w;
   var word: string = rapi__type_word(t->kind);
@@ -128,7 +120,6 @@ fn rapi__schema_members(d: RapiDoc*, t: RapiType*) {
   }
 }
 
-// Writes a schema for t: a $ref for named objects, else inline.
 fn rapi__schema(d: RapiDoc*, t: RapiType*) {
   var w: CodecJson* = &d->w;
   codec_json_object(w);
@@ -151,7 +142,6 @@ fn rapi__schema_of(d: RapiDoc*, t: RapiType*, list: bool) {
   codec_json_end(w);
 }
 
-/// The operation's path in OpenAPI form ("/tasks/{id}").
 export fn rapi_openapi_path(op: RapiOp*) -> string {
   if (op->nsegs == 0) { return "/"; }
   var b: RzBuf* = rz_buf_new();
@@ -317,8 +307,6 @@ fn rapi__problem_schema(w: CodecJson*) {
     + "\"required\":[\"detail\"]}}}}");
 }
 
-/// Writes the OpenAPI 3.1 document of `api` into `b` (cleared first), pretty when
-/// `indent` > 0. Returns CODEC_OK or the writer's error.
 export fn rapi_openapi_write(api: RapiApi*, b: CodecBuf*, indent: int32) -> int32 {
   codec_buf_clear(b);
   var d: RapiDoc* = (RapiDoc*)calloc(1, sizeof(RapiDoc));
@@ -372,7 +360,6 @@ export fn rapi_openapi_write(api: RapiApi*, b: CodecBuf*, indent: int32) -> int3
   codec_json_object(w);
   codec_json_key(w, "Problem");
   rapi__problem_schema(w);
-  // Named types can pull in more named types while being written.
   var done: int32 = 0;
   while (done < d->nnamed) {
     var t: RapiType* = d->named[done];
@@ -397,7 +384,6 @@ export fn rapi_openapi_write(api: RapiApi*, b: CodecBuf*, indent: int32) -> int3
   return rc;
 }
 
-/// internal: route/dispatch. Sends the document.
 export fn rapi_openapi_send(api: RapiApi*, ctx: RzContext*) -> int32 {
   var b: CodecBuf;
   codec_buf_init(&b, 4096);
@@ -422,11 +408,8 @@ fn rapi__html_escape(b: RzBuf*, s: string) {
   }
 }
 
-/// Points the docs page at another copy of swagger-ui-dist (a URL without the
-/// trailing slash, such as one you serve yourself).
 export fn rapi_docs_cdn(api: RapiApi*, url: string) { api->docs_script = rz_str_dup(url); }
 
-/// internal: route/dispatch. Sends the docs page.
 export fn rapi_docs_send(api: RapiApi*, ctx: RzContext*) -> int32 {
   var cdn: string = api->docs_script;
   if (cdn.length == 0) { cdn = RAPI_DOCS_CDN; }

@@ -16,8 +16,6 @@ fn go(api: RapiApi*, path: string, hdrs: string) -> THttp* {
   return h;
 }
 
-// Tokens: good-token (alice: read write), admin-token (root: read write admin),
-// none-token (bob: no scopes), mal-token (mallory: read), Zm9v+/= (alice).
 fn verify(r: RapiReq*, token: string) -> bool {
   g_calls = g_calls + 1;
   if (token == "good-token" || token == "Zm9v+/=") {
@@ -92,7 +90,6 @@ fn main() -> int32 {
   t_str("no decl errors", rapi_error(api), "");
   var h: THttp*;
 
-  // The header syntax.
   var tok: string = "";
   t_eq("syntax ok", rapi_bearer_token("Bearer abc-._~+/=", &tok), 1);
   t_str("syntax token", tok, "abc-._~+/=");
@@ -119,7 +116,6 @@ fn main() -> int32 {
   rz_buf_add_byte(long_tok, 97);
   t_eq("syntax too long", rapi_bearer_token(rz_buf_str(long_tok), &tok), 2);
 
-  // No token on a secured operation: 401 with a plain challenge.
   g_calls = 0;
   h = go(api, "/api/me", "");
   t_eq("no token", t_status(h), 401);
@@ -128,7 +124,6 @@ fn main() -> int32 {
   t_has("no token body", t_body(h), "\"title\":\"Unauthorized\",\"status\":401");
   t_eq("verify not called", g_calls, 0);
 
-  // A bad token: invalid_token.
   h = go(api, "/api/me", authz("Bearer nope"));
   t_eq("bad token", t_status(h), 401);
   t_str("bad token challenge", t_hdr(h, "WWW-Authenticate"),
@@ -137,7 +132,6 @@ fn main() -> int32 {
   h = go(api, "/api/me", authz("Bearer half-token"));
   t_eq("verifier that says no", t_status(h), 401);
 
-  // A good token.
   h = go(api, "/api/me", authz("Bearer good-token"));
   t_eq("good token", t_status(h), 200);
   t_str("good token body", t_body(h), "{{\"sub\":\"alice\",\"principal\":1}");
@@ -145,7 +139,6 @@ fn main() -> int32 {
   h = go(api, "/api/me", authz("Bearer Zm9v+/="));
   t_eq("padded token", t_status(h), 200);
 
-  // The scheme name is case-insensitive; spaces may repeat.
   h = go(api, "/api/me", authz("bearer good-token"));
   t_eq("lower case scheme", t_status(h), 200);
   h = go(api, "/api/me", authz("BEARER good-token"));
@@ -153,7 +146,6 @@ fn main() -> int32 {
   h = go(api, "/api/me", authz("BeArEr   good-token"));
   t_eq("mixed case scheme and spaces", t_status(h), 200);
 
-  // Other schemes are not ours.
   h = go(api, "/api/me", authz("Basic dXNlcjpwYXNz"));
   t_eq("basic on secured", t_status(h), 401);
   t_str("basic challenge", t_hdr(h, "WWW-Authenticate"), "Bearer realm=\"tasks\"");
@@ -179,7 +171,6 @@ fn main() -> int32 {
   t_eq("huge token", t_status(h), 401);
   rz_buf_free(long_tok);
 
-  // Public operations.
   h = go(api, "/api/public", "");
   t_eq("public anonymous", t_status(h), 200);
   t_str("public anonymous body", t_body(h), "{{\"sub\":\"\",\"principal\":0}");
@@ -188,7 +179,6 @@ fn main() -> int32 {
   h = go(api, "/api/public", authz("Bearer nope"));
   t_eq("public with a bad token", t_status(h), 401);
 
-  // Scopes.
   h = go(api, "/api/read", authz("Bearer good-token"));
   t_eq("scope held", t_status(h), 200);
   t_str("has_scope", t_body(h), "\"RWEB\"");
@@ -214,7 +204,6 @@ fn main() -> int32 {
   h = go(api, "/api/admin", "");
   t_eq("scoped op, no token", t_status(h), 401);
 
-  // Policies.
   h = go(api, "/api/policy", "Authorization: Bearer good-token\nX-Ok: yes");
   t_eq("policies pass", t_status(h), 200);
   h = go(api, "/api/policy", authz("Bearer good-token"));
@@ -234,7 +223,6 @@ fn main() -> int32 {
   h = go(api, "/api/never", authz("Bearer admin-token"));
   t_eq("policy that always says no", t_status(h), 403);
 
-  // The OpenAPI document.
   h = go(api, "/api/openapi.json", "");
   t_eq("openapi", t_status(h), 200);
   var doc: string = t_body(h);
@@ -244,7 +232,6 @@ fn main() -> int32 {
   t_has("security with two scopes", doc, "[\"read\",\"write\"]");
   t_has("security with no scopes", doc, "\"security\":[{{\"bearerAuth\":[]}]");
 
-  // An API key.
   var kapi: RapiApi* = rapi_new((RzApp*)0, "/k", "Keys \"v1\"", "1");
   rapi_use_api_key(kapi, "X-API-Key", &verify_key);
   rapi_get(kapi, "/open", &who);
@@ -284,7 +271,6 @@ fn main() -> int32 {
   t_has("key scheme", t_body(h), "\"securitySchemes\":{{\"apiKeyAuth\":{{\"type\":\"apiKey\",\"in\":\"header\",\"name\":\"X-API-Key\"}}");
   t_has("key security", t_body(h), "\"security\":[{{\"apiKeyAuth\":[\"read\"]}]");
 
-  // Policies alone, and misuse.
   var papi: RapiApi* = rapi_new((RzApp*)0, "/p", "Policies", "1");
   var pop: RapiOp* = rapi_get(papi, "/x", &who);
   rapi_policy(pop, &never, "closed");
