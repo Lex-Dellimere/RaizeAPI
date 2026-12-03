@@ -96,7 +96,7 @@ export fn rapi__xxh64(p: uint8*, len: int64) -> uint64 {
   return h;
 }
 
-/// It is a hash of the bytes, not a cryptographic digest.
+/// it is a hash of the bytes, not a cryptographic digest.
 /// returns: the ETag value (18 bytes), or "" when the arena is exhausted.
 export fn rapi_etag_of(body: string, arena: RzArena*) -> string {
   var h: uint64 = rapi__xxh64(body.chars, (int64)body.length);
@@ -105,13 +105,17 @@ export fn rapi_etag_of(body: string, arena: RzArena*) -> string {
   out[0] = 34;
   for k in 0..16 {
     var nib: int32 = (int32)((h >> (uint64)((15 - k) * 4)) & (uint64)15);
-    if (nib < 10) { out[1 + k] = (uint8)(48 + nib); } else { out[1 + k] = (uint8)(87 + nib); }
+    if (nib < 10) {
+      out[1 + k] = (uint8)(48 + nib);
+    } else {
+      out[1 + k] = (uint8)(87 + nib);
+    }
   }
   out[17] = 34;
   return rz_str_view(out, 18);
 }
 
-// Reading entity-tags (RFC 9110 8.8.3). Nothing here allocates; spans index
+// reading entity-tags (RFC 9110 8.8.3). nothing here allocates, spans index
 // into the header text.
 
 fn rapi__etag_parse(s: string, i: int64, weak: bool*, os: int64*, oe: int64*) -> int64 {
@@ -151,7 +155,9 @@ fn rapi__list_has(value: string, cur_weak: bool, cur_opaque: string, strong: boo
   var found: bool = false;
   var count: int32 = 0;
   while (true) {
-    while (i < n && (value.chars[i] == 32 || value.chars[i] == 9 || value.chars[i] == 44)) { i = i + 1; }
+    while (i < n && (value.chars[i] == 32 || value.chars[i] == 9 || value.chars[i] == 44)) {
+      i = i + 1;
+    }
     if (i >= n) { break; }
     var weak: bool = false;
     var os: int64 = 0;

@@ -12,7 +12,7 @@ import "../route/api";
 import "../problem/problem";
 
 export const RAPI_IDEM_KEY_MAX: int32 = 255;
-/// Bodies larger than this many bytes are not stored.
+/// bodies larger than this many bytes are not stored.
 export const RAPI_IDEM_BODY_MAX: int64 = 1048576;
 
 const RAPI_IDEM_FREE: int32 = 0;
@@ -84,7 +84,10 @@ export fn rapi_idem_parse(raw: string, arena: RzArena*, out: string*) -> bool {
         if (i + 1 >= n) { ok = false; }
         else {
           var d: int32 = (int32)raw.chars[i + 1];
-          if (d == 34 || d == 92) { rz_buf_add_byte(b, d); i = i + 2; }
+          if (d == 34 || d == 92) {
+            rz_buf_add_byte(b, d);
+            i = i + 2;
+          }
           else { ok = false; }
         }
       } else if (c < 32 || c > 126) {
@@ -98,14 +101,21 @@ export fn rapi_idem_parse(raw: string, arena: RzArena*, out: string*) -> bool {
   } else {
     for i in 0..n {
       var c: int32 = (int32)raw.chars[i];
-      if (!rz_char_is_tchar(c) && c != 58 && c != 47) { ok = false; break; }
+      if (!rz_char_is_tchar(c) && c != 58 && c != 47) {
+        ok = false;
+        break;
+      }
       rz_buf_add_byte(b, c);
     }
   }
   if (ok && (b->len == 0 || b->len > (int64)RAPI_IDEM_KEY_MAX)) { ok = false; }
   if (ok) {
     var copy: string = rz_arena_str(arena, rz_buf_str(b));
-    if (copy.length == 0) { ok = false; } else { *out = copy; }
+    if (copy.length == 0) {
+      ok = false;
+    } else {
+      *out = copy;
+    }
   }
   rz_buf_free(b);
   return ok;
@@ -134,7 +144,7 @@ fn rapi__idem_replay(r: RapiReq*, e: RapiIdemEntry*) {
   rz_ctx_set_header(ctx, "Idempotent-Replayed", "true");
 }
 
-// Finds the key, or reserves an entry for it. Returns one of RAPI_IDEM_*. On RAPI_IDEM_RESERVED the slot goes into r->idem_slot;
+// finds the key or reserves an entry, returns RAPI_IDEM_*, on RESERVED the slot is r->idem_slot.
 // on RAPI_IDEM_REPLAYED the response is already written and *status holds its status.
 fn rapi__idem_enter(st: RapiIdem*, r: RapiReq*, key: string, fp: uint64, status: int32*) -> int32 {
   var kh: uint64 = rapi__idem_mix(rapi__idem_mix(rapi__idem_basis(), r->subject), key);
@@ -189,8 +199,20 @@ fn rapi__idem_enter(st: RapiIdem*, r: RapiReq*, key: string, fp: uint64, status:
   return outcome;
 }
 
-fn rapi__idem_problem(r: RapiReq*, status: int32, slug: string, title: string, detail: string) -> int32 {
-  return rapi_problem_typed(r->ctx, status, rz_arena_str(r->ctx->arena, "urn:raize-api:problem:{slug}"), title, detail);
+fn rapi__idem_problem(
+  r: RapiReq*,
+  status: int32,
+  slug: string,
+  title: string,
+  detail: string
+) -> int32 {
+  return rapi_problem_typed(
+    r->ctx,
+    status,
+    rz_arena_str(r->ctx->arena, "urn:raize-api:problem:{slug}"),
+    title,
+    detail
+  );
 }
 
 fn rapi__idem_fingerprint(req: RzRequest*) -> uint64 {
@@ -293,7 +315,10 @@ fn rapi__idem_after(r: RapiReq*, status: int32) -> int32 {
 
 /// ttl_secs  how long a finished response is kept (seconds, at least 1)
 export fn rapi_use_idempotency(api: RapiApi*, ttl_secs: int64, capacity: int32) {
-  if (api->idem != 0) { rapi__set_error(api, "rapi_use_idempotency was called twice"); return; }
+  if (api->idem != 0) {
+    rapi__set_error(api, "rapi_use_idempotency was called twice");
+    return;
+  }
   var cap: int32 = capacity;
   if (cap < 1) { cap = 1; }
   if (cap > 1048576) { cap = 1048576; }
@@ -312,12 +337,16 @@ export fn rapi_use_idempotency(api: RapiApi*, ttl_secs: int64, capacity: int32) 
 
 export fn rapi_idempotent(op: RapiOp*, required: bool) {
   if (op == 0) { return; }
-  if (required) { op->idem = 2; } else { op->idem = 1; }
+  if (required) {
+    op->idem = 2;
+  } else {
+    op->idem = 1;
+  }
   rapi_header_param(op, "Idempotency-Key", rapi_string_t(), required,
     "A unique key for this request, a quoted string (RFC 9651) such as \"8e03978e-40d5-43e8-bc93-6894a57f9324\". Retrying with the same key and request returns the first response.");
 }
 
-/// Replaces the store's clock, which returns milliseconds (for tests).
+/// replaces the store's clock, which returns milliseconds (for tests).
 export fn rapi_idem_clock(api: RapiApi*, clock: fn() -> int64) {
   var st: RapiIdem* = (RapiIdem*)api->idem;
   if (st == 0) { return; }

@@ -7,7 +7,7 @@ import "raize_core/context/header";
 import "../route/api";
 import "../problem/problem";
 
-/// The longest token or API key accepted, in bytes.
+/// the longest token or API key accepted, in bytes.
 export const RAPI_AUTH_TOKEN_MAX: int32 = 4096;
 
 const RAPI_AUTH_NONE: int32 = 0;
@@ -32,11 +32,14 @@ struct RapiPolicy {
 var g_rapi_pol: RapiPolicy* = 0;
 var g_rapi_npol: int32 = 0;
 
-// Adds `s` to `b` as the inside of a quoted-string (RFC 9110 section 5.6.4).
+// adds `s` to `b` as the inside of a quoted-string (RFC 9110 section 5.6.4).
 fn rapi__auth_quote(b: RzBuf*, s: string) {
   for i in 0..s.length {
     var c: int32 = (int32)s.chars[i];
-    if (c < 32 || c > 126) { rz_buf_add_byte(b, 63); continue; }
+    if (c < 32 || c > 126) {
+      rz_buf_add_byte(b, 63);
+      continue;
+    }
     if (c == 34 || c == 92) { rz_buf_add_byte(b, 92); }
     rz_buf_add_byte(b, c);
   }
@@ -102,7 +105,7 @@ fn rapi__auth_b64token(s: string) -> bool {
   return i == n;
 }
 
-/// Reads an Authorization header value for a Bearer credential (RFC 6750 section 2.1).
+/// reads an Authorization header value for a Bearer credential (RFC 6750 section 2.1).
 export fn rapi_bearer_token(raw: string, out: string*) -> int32 {
   var n: int64 = (int64)raw.length;
   var i: int64 = 0;
@@ -134,7 +137,13 @@ fn rapi__auth_challenge(r: RapiReq*, st: RapiAuth*, extra: string) {
   rz_ctx_set_header(r->ctx, "WWW-Authenticate", v);
 }
 
-fn rapi__auth_401(r: RapiReq*, st: RapiAuth*, error: string, desc: string, detail: string) -> int32 {
+fn rapi__auth_401(
+  r: RapiReq*,
+  st: RapiAuth*,
+  error: string,
+  desc: string,
+  detail: string
+) -> int32 {
   var extra: string = "";
   if (error.length > 0 && st->kind == RAPI_AUTH_BEARER) {
     extra = "error=\"{error}\", error_description=\"{desc}\"";
@@ -153,7 +162,11 @@ fn rapi__auth_403_scope(r: RapiReq*, st: RapiAuth*) -> int32 {
     rapi__auth_challenge(r, st, rz_buf_str(b));
     rz_buf_free(b);
   }
-  return rapi_problem(r->ctx, 403, rz_arena_str(r->ctx->arena, "this operation needs the scope: {need}"));
+  return rapi_problem(
+    r->ctx,
+    403,
+    rz_arena_str(r->ctx->arena, "this operation needs the scope: {need}")
+  );
 }
 
 fn rapi__auth_credential(r: RapiReq*, st: RapiAuth*, authed: bool*) -> int32 {
@@ -163,7 +176,9 @@ fn rapi__auth_credential(r: RapiReq*, st: RapiAuth*, authed: bool*) -> int32 {
   var verify: fn(RapiReq*, string) -> bool = st->verify;
   if (st->kind == RAPI_AUTH_BEARER) {
     var kind: int32 = rapi_bearer_token(rz_ctx_header(ctx, "Authorization"), &token);
-    if (kind == 1 && rz_header_count_named(req->headers, req->header_count, "Authorization") > 1) { kind = 2; }
+    if (kind == 1 && rz_header_count_named(req->headers, req->header_count, "Authorization") > 1) {
+      kind = 2;
+    }
     if (kind == 0) { return RAPI_NEXT; }
     if (kind == 2) {
       return rapi__auth_401(r, st, "invalid_token", "the access token is malformed",
@@ -180,7 +195,8 @@ fn rapi__auth_credential(r: RapiReq*, st: RapiAuth*, authed: bool*) -> int32 {
   }
   if (rz_header_count_named(req->headers, req->header_count, st->header) == 0) { return RAPI_NEXT; }
   token = rz_ctx_header(ctx, st->header);
-  if (rz_header_count_named(req->headers, req->header_count, st->header) > 1 || !rapi__auth_key_ok(token)) {
+  if (rz_header_count_named(req->headers, req->header_count, st->header) > 1 ||
+      !rapi__auth_key_ok(token)) {
     return rapi__auth_401(r, st, "", "", "the API key header is malformed");
   }
   if (!verify(r, token)) {
@@ -228,11 +244,14 @@ fn rapi__auth_state(api: RapiApi*) -> RapiAuth* {
   return st;
 }
 
-/// Turns on Bearer token authentication (RFC 6750) and lists it in the OpenAPI document as "bearerAuth".
-/// verify sets r->subject, r->scopes and optionally r->principal for a good token and returns true. Strings it stores must live as long as the request (rz_arena_str).
+/// turns on Bearer token authentication (RFC 6750), listed in the OpenAPI document as "bearerAuth".
+/// verify sets r->subject, r->scopes and r->principal for a good token, strings must outlive it.
 export fn rapi_use_bearer(api: RapiApi*, realm: string, verify: fn(RapiReq*, string) -> bool) {
   var st: RapiAuth* = rapi__auth_state(api);
-  if (st->kind != RAPI_AUTH_NONE) { rapi__set_error(api, "authentication was set up twice"); return; }
+  if (st->kind != RAPI_AUTH_NONE) {
+    rapi__set_error(api, "authentication was set up twice");
+    return;
+  }
   st->kind = RAPI_AUTH_BEARER;
   st->verify = verify;
   st->chal = rapi__auth_challenge_base("Bearer", realm);
@@ -242,9 +261,15 @@ export fn rapi_use_bearer(api: RapiApi*, realm: string, verify: fn(RapiReq*, str
 }
 
 export fn rapi_use_api_key(api: RapiApi*, header: string, verify: fn(RapiReq*, string) -> bool) {
-  if (!rz_header_name_ok(header)) { rapi__set_error(api, "rapi_use_api_key: bad header name"); return; }
+  if (!rz_header_name_ok(header)) {
+    rapi__set_error(api, "rapi_use_api_key: bad header name");
+    return;
+  }
   var st: RapiAuth* = rapi__auth_state(api);
-  if (st->kind != RAPI_AUTH_NONE) { rapi__set_error(api, "authentication was set up twice"); return; }
+  if (st->kind != RAPI_AUTH_NONE) {
+    rapi__set_error(api, "authentication was set up twice");
+    return;
+  }
   st->kind = RAPI_AUTH_KEY;
   st->verify = verify;
   st->header = rz_str_dup(header);
@@ -259,7 +284,7 @@ export fn rapi_use_api_key(api: RapiApi*, header: string, verify: fn(RapiReq*, s
   rz_buf_free(b);
 }
 
-// The API that holds `op`, or 0.
+// the API that holds `op`, or 0.
 fn rapi__auth_api_of(op: RapiOp*) -> RapiApi* {
   var n: int32 = 0;
   var apis: RapiApi** = rapi__apis(&n);

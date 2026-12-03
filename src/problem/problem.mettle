@@ -10,7 +10,7 @@ import "codec/json/write";
 export const RAPI_CT_PROBLEM: string = "application/problem+json";
 export const RAPI_ERRORS_MAX: int32 = 32;
 
-/// One error inside a problem: what is wrong and where.
+/// one error inside a problem: what is wrong and where.
 export struct RapiError {
   detail: string;  // "must be at least 1 characters"
   pointer: string;
@@ -18,7 +18,7 @@ export struct RapiError {
   loc: string;
 }
 
-/// The errors one request collected. Strings live in the request arena.
+/// the errors one request collected. strings live in the request arena.
 export struct RapiErrors {
   items: RapiError[32];
   count: int32;
@@ -31,16 +31,19 @@ export fn rapi_errors_clear(e: RapiErrors*) {
   e->dropped = 0;
 }
 
-/// Number of errors in `e` (0 when e is 0).
+/// number of errors in `e` (0 when e is 0).
 export fn rapi_errors_count(e: RapiErrors*) -> int32 {
   if (e == 0) { return 0; }
   return e->count + e->dropped;
 }
 
-/// Adds a body error at JSON Pointer `pointer` ("#/items/0/name").
+/// adds a body error at JSON Pointer `pointer` ("#/items/0/name").
 export fn rapi_errors_body(e: RapiErrors*, pointer: string, detail: string) {
   if (e == 0) { return; }
-  if (e->count >= RAPI_ERRORS_MAX) { e->dropped = e->dropped + 1; return; }
+  if (e->count >= RAPI_ERRORS_MAX) {
+    e->dropped = e->dropped + 1;
+    return;
+  }
   var it: RapiError* = &e->items[e->count];
   it->detail = detail;
   it->pointer = pointer;
@@ -49,10 +52,13 @@ export fn rapi_errors_body(e: RapiErrors*, pointer: string, detail: string) {
   e->count = e->count + 1;
 }
 
-/// Adds an error for parameter `name` found in `loc` ("path", "query", "header").
+/// adds an error for parameter `name` found in `loc` ("path", "query", "header").
 export fn rapi_errors_param(e: RapiErrors*, loc: string, name: string, detail: string) {
   if (e == 0) { return; }
-  if (e->count >= RAPI_ERRORS_MAX) { e->dropped = e->dropped + 1; return; }
+  if (e->count >= RAPI_ERRORS_MAX) {
+    e->dropped = e->dropped + 1;
+    return;
+  }
   var it: RapiError* = &e->items[e->count];
   it->detail = detail;
   it->pointer = "";
@@ -103,7 +109,7 @@ export fn rapi_problem_write(p: RapiProblem*, b: CodecBuf*) -> int32 {
   codec_json_end(&w);
   var rc: int32 = codec_json_finish(&w);
   if (rc == CODEC_OK && p->extra_json.length > 0) {
-    // Splice the extra members in before the closing brace.
+    // splice the extra members in before the closing brace.
     b->len = b->len - 1;
     codec_buf_string(b, ",");
     codec_buf_string(b, p->extra_json);
@@ -112,7 +118,7 @@ export fn rapi_problem_write(p: RapiProblem*, b: CodecBuf*) -> int32 {
   return rc;
 }
 
-/// Sends `p` as the response. Returns its status.
+/// sends `p` as the response. returns its status.
 export fn rapi_problem_send(ctx: RzContext*, p: RapiProblem*) -> int32 {
   var b: CodecBuf;
   codec_buf_init(&b, 256);
@@ -121,7 +127,8 @@ export fn rapi_problem_send(ctx: RzContext*, p: RapiProblem*) -> int32 {
     codec_buf_string(&b, "{{\"type\":\"about:blank\",\"title\":\"Internal Server Error\",\"status\":500}");
     p->status = 500;
   }
-  var st: int32 = rz_ctx_bytes(ctx, p->status, RAPI_CT_PROBLEM, rz_arena_str(ctx->arena, codec_buf_view(&b)));
+  var st: int32 =
+      rz_ctx_bytes(ctx, p->status, RAPI_CT_PROBLEM, rz_arena_str(ctx->arena, codec_buf_view(&b)));
   codec_buf_free(&b);
   return st;
 }
@@ -134,8 +141,14 @@ export fn rapi_problem(ctx: RzContext*, status: int32, detail: string) -> int32 
   return rapi_problem_send(ctx, &p);
 }
 
-/// Sends a problem with a type URI and title of your own.
-export fn rapi_problem_typed(ctx: RzContext*, status: int32, type_uri: string, title: string, detail: string) -> int32 {
+/// sends a problem with a type URI and title of your own.
+export fn rapi_problem_typed(
+  ctx: RzContext*,
+  status: int32,
+  type_uri: string,
+  title: string,
+  detail: string
+) -> int32 {
   var p: RapiProblem;
   memset((rawptr)&p, 0, sizeof(RapiProblem));
   p.status = status;
@@ -145,7 +158,12 @@ export fn rapi_problem_typed(ctx: RzContext*, status: int32, type_uri: string, t
   return rapi_problem_send(ctx, &p);
 }
 
-export fn rapi_problem_errors(ctx: RzContext*, status: int32, detail: string, e: RapiErrors*) -> int32 {
+export fn rapi_problem_errors(
+  ctx: RzContext*,
+  status: int32,
+  detail: string,
+  e: RapiErrors*
+) -> int32 {
   var p: RapiProblem;
   memset((rawptr)&p, 0, sizeof(RapiProblem));
   p.status = status;

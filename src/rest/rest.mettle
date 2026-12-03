@@ -43,7 +43,13 @@ fn rapi__res_field_type(f: RzField*) -> RapiType* {
   return t;
 }
 
-fn rapi__res_input(def: RzResourceDef*, name: string, accept: int64, required: bool, map: int32*) -> RapiType* {
+fn rapi__res_input(
+  def: RzResourceDef*,
+  name: string,
+  accept: int64,
+  required: bool,
+  map: int32*
+) -> RapiType* {
   var t: RapiType* = rapi_object_t(name, def->size);
   for i in 0..def->nfields {
     if ((accept & ((int64)1 << (int64)i)) == 0) { continue; }
@@ -100,7 +106,9 @@ fn rapi__res_list(r: RapiReq*) -> int32 {
   if (rc != RZ_OK) { return rapi__res_fail(r, rc, (RzErrors*)0); }
   var page: rawptr = (rawptr)0;
   var n: int64 = 0;
-  if (!rapi_query_apply(&q, res->record, recs.items, (int64)recs.count, r->ctx->arena, &page, &n)) { return rapi_fail(r, 500, ""); }
+  if (!rapi_query_apply(&q, res->record, recs.items, (int64)recs.count, r->ctx->arena, &page, &n)) {
+    return rapi_fail(r, 500, "");
+  }
   return rapi_json_page(r, &q, res->record, page, n);
 }
 
@@ -136,7 +144,8 @@ fn rapi__res_update(r: RapiReq*) -> int32 {
   }
   var errs: RzErrors;
   var out: rawptr = (rawptr)rz_arena_alloc_zeroed(r->ctx->arena, res->def->size);
-  var rc: int32 = rz__update(res->dl, res->def, rapi_int(r, "id"), r->body, mask, &errs, out, r->ctx->arena);
+  var rc: int32 =
+      rz__update(res->dl, res->def, rapi_int(r, "id"), r->body, mask, &errs, out, r->ctx->arena);
   if (rc != RZ_OK) { return rapi__res_fail(r, rc, &errs); }
   return rapi__res_send(r, 200, out);
 }
@@ -154,7 +163,8 @@ fn rapi__res_custom(r: RapiReq*) -> int32 {
   var res: RapiResource* = ro->res;
   var errs: RzErrors;
   var out: rawptr = (rawptr)rz_arena_alloc_zeroed(r->ctx->arena, res->def->size);
-  var rc: int32 = rz__action(res->dl, res->def, ro->action, rapi_int(r, "id"), &errs, out, r->ctx->arena);
+  var rc: int32 =
+      rz__action(res->dl, res->def, ro->action, rapi_int(r, "id"), &errs, out, r->ctx->arena);
   if (rc != RZ_OK) { return rapi__res_fail(r, rc, &errs); }
   return rapi__res_send(r, 200, out);
 }
@@ -174,7 +184,12 @@ fn rapi__res_id(op: RapiOp*) {
 }
 
 /// returns: the resource, to adjust its listing (res->listing) or types
-export fn rapi_resource(api: RapiApi*, path: string, def: RzResourceDef*, dl: RzDataLayer*) -> RapiResource* {
+export fn rapi_resource(
+  api: RapiApi*,
+  path: string,
+  def: RzResourceDef*,
+  dl: RzDataLayer*
+) -> RapiResource* {
   var res: RapiResource* = (RapiResource*)calloc(1, sizeof(RapiResource));
   res->api = api;
   res->def = def;

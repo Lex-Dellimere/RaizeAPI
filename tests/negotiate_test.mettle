@@ -1,4 +1,4 @@
-// Content negotiation (Accept, Accept-Encoding, 406) and compression of bodies.
+// content negotiation (Accept, Accept-Encoding, 406) and compression of bodies.
 import "std/mem";
 import "raize_api/raize_api";
 import "raize_api/types/model";
@@ -161,7 +161,10 @@ fn post_packed(api: RapiApi*, path: string, coding: string, json: string) -> THt
   var n: int64 = (int64)json.length;
   var first: string = coding;
   var second: string = "";
-  if (coding == "gzip, zstd") { first = "gzip"; second = "zstd"; }
+  if (coding == "gzip, zstd") {
+    first = "gzip";
+    second = "zstd";
+  }
   if (first == "gzip" || first == "x-gzip") { rc = press_gzip_compress(json.chars, n, 6, &out); }
   if (first == "zstd") { rc = press_zstd_compress(json.chars, n, 3, &out); }
   if (first == "deflate") { rc = press_zlib_compress(json.chars, n, 6, &out); }
@@ -214,7 +217,7 @@ fn test_accept_q() {
   t_eq("no suffix match", rapi_accept_q("application/vnd.api+json", j), 0);
   t_eq("suffix type exact", rapi_accept_q("application/problem+json", "application/problem+json"), 1000);
 
-  // Quality values (RFC 9110 section 12.4.2).
+  // quality values (RFC 9110 section 12.4.2).
   t_eq("q 1", rapi_accept_q("application/json;q=1", j), 1000);
   t_eq("q 1.000", rapi_accept_q("application/json;q=1.000", j), 1000);
   t_eq("q 1.0", rapi_accept_q("text/html, application/json;q=1.0", j), 1000);
@@ -453,7 +456,7 @@ fn test_request_compression(api: RapiApi*) {
   h = t_req("GET", "/api/v1/task", "", "", "Content-Encoding: br");
   t_eq("unknown coding without body", rapi_handle(api, &h->ctx), 200);
 
-  // Corrupt input never crashes: 400.
+  // corrupt input never crashes: 400.
   h = post_raw(api, "gzip", "this is not gzip at all");
   t_eq("not gzip", t_status(h), 400);
   t_has("not gzip detail", t_body(h), "gzip");

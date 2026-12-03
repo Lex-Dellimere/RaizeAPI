@@ -7,7 +7,12 @@ import "raize_api/rest/rest";
 import "tutil";
 import "http";
 
-struct Note { id: int64; title: string; stars: int32; pinned: bool; }
+struct Note {
+  id: int64;
+  title: string;
+  stars: int32;
+  pinned: bool;
+}
 
 var g_def: RzResourceDef;
 

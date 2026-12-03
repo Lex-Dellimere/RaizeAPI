@@ -6,13 +6,29 @@ export fn rapi_utf8_count(s: string) -> int64 {
   var len: int64 = (int64)s.length;
   while (i < len) {
     var c: int32 = (int32)s.chars[i];
-    if (c < 128) { i = i + 1; n = n + 1; continue; }
+    if (c < 128) {
+      i = i + 1;
+      n = n + 1;
+      continue;
+    }
     var need: int32 = 0;
     var cp: int32 = 0;
     var lo: int32 = 0;
-    if (c >= 194 && c <= 223) { need = 1; cp = c & 31; lo = 128; }
-    else if (c >= 224 && c <= 239) { need = 2; cp = c & 15; lo = 2048; }
-    else if (c >= 240 && c <= 244) { need = 3; cp = c & 7; lo = 65536; }
+    if (c >= 194 && c <= 223) {
+      need = 1;
+      cp = c & 31;
+      lo = 128;
+    }
+    else if (c >= 224 && c <= 239) {
+      need = 2;
+      cp = c & 15;
+      lo = 2048;
+    }
+    else if (c >= 240 && c <= 244) {
+      need = 3;
+      cp = c & 7;
+      lo = 65536;
+    }
     else { return -1; }
     if (i + (int64)need >= len) { return -1; }
     for k in 1..(need + 1) {
@@ -51,7 +67,9 @@ fn rapi__leap(y: int32) -> bool {
 }
 
 fn rapi__date_at(s: string, at: int64) -> bool {
-  if (!rapi__digits(s, at, 4) || s.chars[at + 4] != 45 || !rapi__digits(s, at + 5, 2)) { return false; }
+  if (!rapi__digits(s, at, 4) || s.chars[at + 4] != 45 || !rapi__digits(s, at + 5, 2)) {
+    return false;
+  }
   if (s.chars[at + 7] != 45 || !rapi__digits(s, at + 8, 2)) { return false; }
   var y: int32 = rapi__num(s, at, 4);
   var m: int32 = rapi__num(s, at + 5, 2);
@@ -72,15 +90,20 @@ export fn rapi_is_date(s: string) -> bool {
   return rapi__date_at(s, 0);
 }
 
-/// RFC 3339 date-time. Accepts 't' and 'z' as RFC 3339 allows, and a leap second (60).
+/// RFC 3339 date-time. accepts 't' and 'z' as RFC 3339 allows, and a leap second (60).
 export fn rapi_is_date_time(s: string) -> bool {
   var n: int64 = (int64)s.length;
   if (n < 20) { return false; }
   if (!rapi__date_at(s, 0)) { return false; }
   var t: int32 = (int32)s.chars[10];
   if (t != 84 && t != 116) { return false; }
-  if (!rapi__digits(s, 11, 2) || s.chars[13] != 58 || !rapi__digits(s, 14, 2) || s.chars[16] != 58 || !rapi__digits(s, 17, 2)) { return false; }
-  if (rapi__num(s, 11, 2) > 23 || rapi__num(s, 14, 2) > 59 || rapi__num(s, 17, 2) > 60) { return false; }
+  if (!rapi__digits(s, 11, 2) || s.chars[13] != 58 || !rapi__digits(s, 14, 2) ||
+      s.chars[16] != 58 || !rapi__digits(s, 17, 2)) {
+    return false;
+  }
+  if (rapi__num(s, 11, 2) > 23 || rapi__num(s, 14, 2) > 59 || rapi__num(s, 17, 2) > 60) {
+    return false;
+  }
   var i: int64 = 19;
   if (s.chars[i] == 46) {
     i = i + 1;
@@ -93,7 +116,9 @@ export fn rapi_is_date_time(s: string) -> bool {
   if (z == 90 || z == 122) { return i + 1 == n; }
   if (z != 43 && z != 45) { return false; }
   if (i + 6 != n) { return false; }
-  if (!rapi__digits(s, i + 1, 2) || s.chars[i + 3] != 58 || !rapi__digits(s, i + 4, 2)) { return false; }
+  if (!rapi__digits(s, i + 1, 2) || s.chars[i + 3] != 58 || !rapi__digits(s, i + 4, 2)) {
+    return false;
+  }
   return rapi__num(s, i + 1, 2) <= 23 && rapi__num(s, i + 4, 2) <= 59;
 }
 
@@ -143,7 +168,12 @@ export fn rapi_is_uri(s: string) -> bool {
   var i: int64 = 1;
   while (i < n && s.chars[i] != 58) {
     var c: int32 = (int32)s.chars[i];
-    var ok: bool = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 43 || c == 45 || c == 46;
+    var ok: bool = (c >= 65 && c <= 90) ||
+      (c >= 97 && c <= 122) ||
+      (c >= 48 && c <= 57) ||
+      c == 43 ||
+      c == 45 ||
+      c == 46;
     if (!ok) { return false; }
     i = i + 1;
   }
@@ -155,7 +185,7 @@ export fn rapi_is_uri(s: string) -> bool {
   return true;
 }
 
-/// Checks `s` against `format`. Unknown formats pass.
+/// checks `s` against `format`. unknown formats pass.
 export fn rapi_format_ok(format: string, s: string) -> bool {
   if (format == "date-time") { return rapi_is_date_time(s); }
   if (format == "date") { return rapi_is_date(s); }

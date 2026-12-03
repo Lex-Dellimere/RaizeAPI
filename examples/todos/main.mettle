@@ -43,7 +43,9 @@ fn todo_resource() -> RzResourceDef* {
 
 fn get_stats(r: RapiReq*) -> int32 {
   var recs: RzRecords;
-  if (rz__read(g_todos, todo_resource(), &recs, r->ctx->arena) != RZ_OK) { return rapi_fail(r, 500, ""); }
+  if (rz__read(g_todos, todo_resource(), &recs, r->ctx->arena) != RZ_OK) {
+    return rapi_fail(r, 500, "");
+  }
   var s: Stats;
   s.total = (int64)recs.count;
   s.done = 0;

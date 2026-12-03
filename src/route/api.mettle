@@ -16,7 +16,7 @@ export const RAPI_SEGS_MAX: int32 = 16;
 export const RAPI_OPS_MAX: int32 = 256;
 export const RAPI_HOOKS_MAX: int32 = 16;
 
-/// Returned by a hook to let the request go on.
+/// returned by a hook to let the request go on.
 export const RAPI_NEXT: int32 = 0;
 
 export struct RapiParam {
@@ -188,7 +188,7 @@ export fn rapi_server(api: RapiApi*, url: string) {
   }
 }
 
-/// Default request body limit in bytes (1 MiB to start with).
+/// default request body limit in bytes (1 MiB to start with).
 export fn rapi_max_body(api: RapiApi*, bytes: int64) { api->max_body = bytes; }
 
 export fn rapi_docs_at(api: RapiApi*, openapi_path: string, docs_path: string) {
@@ -196,26 +196,35 @@ export fn rapi_docs_at(api: RapiApi*, openapi_path: string, docs_path: string) {
   api->docs_path = rz_str_dup(docs_path);
 }
 
-/// It returns RAPI_NEXT to go on, or the status of a response it already sent.
+/// it returns RAPI_NEXT to go on, or the status of a response it already sent.
 export fn rapi_before(api: RapiApi*, hook: fn(RapiReq*) -> int32) {
-  if (api->nbefores >= RAPI_HOOKS_MAX) { rapi__set_error(api, "more than 16 before hooks"); return; }
+  if (api->nbefores >= RAPI_HOOKS_MAX) {
+    rapi__set_error(api, "more than 16 before hooks");
+    return;
+  }
   api->befores[api->nbefores] = hook;
   api->nbefores = api->nbefores + 1;
 }
 
 export fn rapi_after(api: RapiApi*, hook: fn(RapiReq*, int32) -> int32) {
-  if (api->nafters >= RAPI_HOOKS_MAX) { rapi__set_error(api, "more than 16 after hooks"); return; }
+  if (api->nafters >= RAPI_HOOKS_MAX) {
+    rapi__set_error(api, "more than 16 after hooks");
+    return;
+  }
   api->afters[api->nafters] = hook;
   api->nafters = api->nafters + 1;
 }
 
 export fn rapi_edge(api: RapiApi*, hook: fn(RapiApi*, RzContext*) -> int32) {
-  if (api->nedges >= 4) { rapi__set_error(api, "more than 4 edge hooks"); return; }
+  if (api->nedges >= 4) {
+    rapi__set_error(api, "more than 4 edge hooks");
+    return;
+  }
   api->edges[api->nedges] = hook;
   api->nedges = api->nedges + 1;
 }
 
-// Groups: a path prefix and defaults for the operations declared inside.
+// groups: a path prefix and defaults for the operations declared inside.
 
 export fn rapi_group(api: RapiApi*, prefix: string) {
   api->prefix = rz_str_dup(prefix);
@@ -227,7 +236,7 @@ export fn rapi_group(api: RapiApi*, prefix: string) {
   api->group_scopes = "";
 }
 
-/// Gives the open group's operations a default tag.
+/// gives the open group's operations a default tag.
 export fn rapi_group_tag(api: RapiApi*, tag: string) { api->group_tag = rz_str_dup(tag); }
 
 export fn rapi_group_deprecate(api: RapiApi*, since: int64, sunset: int64) {
@@ -236,7 +245,7 @@ export fn rapi_group_deprecate(api: RapiApi*, since: int64, sunset: int64) {
   api->group_sunset_at = sunset;
 }
 
-/// The open group's operations need an authenticated caller with these scopes
+/// the open group's operations need an authenticated caller with these scopes
 /// (space-separated, "" for any caller).
 export fn rapi_group_secure(api: RapiApi*, scopes: string) {
   api->group_security = true;
@@ -252,8 +261,14 @@ fn rapi__camel_id(verb: string, path: string) -> string {
   for i in 0..path.length {
     var c: int32 = (int32)path.chars[i];
     var word: bool = (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57);
-    if (!word) { up = true; continue; }
-    if (up) { rz_buf_add_byte(b, rz_char_upper(c)); up = false; }
+    if (!word) {
+      up = true;
+      continue;
+    }
+    if (up) {
+      rz_buf_add_byte(b, rz_char_upper(c));
+      up = false;
+    }
     else { rz_buf_add_byte(b, c); }
   }
   var out: string = rz_str_dup(rz_buf_str(b));
@@ -265,7 +280,12 @@ fn rapi__name_ok(s: string) -> bool {
   if (s.length == 0) { return false; }
   for i in 0..s.length {
     var c: int32 = (int32)s.chars[i];
-    var ok: bool = (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c == 95 || c == 45 || c == 46;
+    var ok: bool = (c >= 97 && c <= 122) ||
+      (c >= 65 && c <= 90) ||
+      (c >= 48 && c <= 57) ||
+      c == 95 ||
+      c == 45 ||
+      c == 46;
     if (!ok) { return false; }
   }
   return true;
@@ -304,11 +324,28 @@ fn rapi__split(api: RapiApi*, op: RapiOp*) -> bool {
   return true;
 }
 
-fn rapi__add_param(api: RapiApi*, op: RapiOp*, name: string, in: int32, t: RapiType*, required: bool, desc: string) -> RapiParam* {
+fn rapi__add_param(
+  api: RapiApi*,
+  op: RapiOp*,
+  name: string,
+  in: int32,
+  t: RapiType*,
+  required: bool,
+  desc: string
+) -> RapiParam* {
   return rapi__param(api, op, name, in, t, required, desc, false);
 }
 
-fn rapi__param(api: RapiApi*, op: RapiOp*, name: string, in: int32, t: RapiType*, required: bool, desc: string, create: bool) -> RapiParam* {
+fn rapi__param(
+  api: RapiApi*,
+  op: RapiOp*,
+  name: string,
+  in: int32,
+  t: RapiType*,
+  required: bool,
+  desc: string,
+  create: bool
+) -> RapiParam* {
   for i in 0..op->nparams {
     var have: RapiParam* = &op->params[i];
     var same: bool = have->in == in && rz_str_eq(have->name, name);
@@ -339,11 +376,22 @@ fn rapi__param(api: RapiApi*, op: RapiOp*, name: string, in: int32, t: RapiType*
   return p;
 }
 
-export fn rapi_op(api: RapiApi*, verb: string, path: string, handler: fn(RapiReq*) -> int32) -> RapiOp* {
+export fn rapi_op(
+  api: RapiApi*,
+  verb: string,
+  path: string,
+  handler: fn(RapiReq*) -> int32
+) -> RapiOp* {
   var v: string = rz_str_upper(verb);
   var ok: bool = v == "GET" || v == "POST" || v == "PUT" || v == "PATCH" || v == "DELETE";
-  if (!ok) { rapi__set_error(api, "{verb} {path}: unknown verb"); return (RapiOp*)0; }
-  if (api->nops >= RAPI_OPS_MAX) { rapi__set_error(api, "{verb} {path}: more than 256 operations"); return (RapiOp*)0; }
+  if (!ok) {
+    rapi__set_error(api, "{verb} {path}: unknown verb");
+    return (RapiOp*)0;
+  }
+  if (api->nops >= RAPI_OPS_MAX) {
+    rapi__set_error(api, "{verb} {path}: more than 256 operations");
+    return (RapiOp*)0;
+  }
   var op: RapiOp* = (RapiOp*)calloc(1, sizeof(RapiOp));
   op->verb = rz_str_dup(v);
   var full: string = api->prefix + path;
@@ -391,15 +439,29 @@ fn rapi__same_shape(a: RapiOp*, b: RapiOp*) -> bool {
   return true;
 }
 
-export fn rapi_get(api: RapiApi*, path: string, h: fn(RapiReq*) -> int32) -> RapiOp* { return rapi_op(api, "GET", path, h); }
-export fn rapi_post(api: RapiApi*, path: string, h: fn(RapiReq*) -> int32) -> RapiOp* { return rapi_op(api, "POST", path, h); }
-export fn rapi_put(api: RapiApi*, path: string, h: fn(RapiReq*) -> int32) -> RapiOp* { return rapi_op(api, "PUT", path, h); }
-export fn rapi_patch(api: RapiApi*, path: string, h: fn(RapiReq*) -> int32) -> RapiOp* { return rapi_op(api, "PATCH", path, h); }
-export fn rapi_delete(api: RapiApi*, path: string, h: fn(RapiReq*) -> int32) -> RapiOp* { return rapi_op(api, "DELETE", path, h); }
+export fn rapi_get(api: RapiApi*, path: string, h: fn(RapiReq*) -> int32) -> RapiOp* {
+  return rapi_op(api, "GET", path, h);
+}
+export fn rapi_post(api: RapiApi*, path: string, h: fn(RapiReq*) -> int32) -> RapiOp* {
+  return rapi_op(api, "POST", path, h);
+}
+export fn rapi_put(api: RapiApi*, path: string, h: fn(RapiReq*) -> int32) -> RapiOp* {
+  return rapi_op(api, "PUT", path, h);
+}
+export fn rapi_patch(api: RapiApi*, path: string, h: fn(RapiReq*) -> int32) -> RapiOp* {
+  return rapi_op(api, "PATCH", path, h);
+}
+export fn rapi_delete(api: RapiApi*, path: string, h: fn(RapiReq*) -> int32) -> RapiOp* {
+  return rapi_op(api, "DELETE", path, h);
+}
 
-/// Sets the operationId (default: verb and path in camel case, "getV1TasksId").
+/// sets the operationId (default: verb and path in camel case, "getV1TasksId").
 export fn rapi_op_id(op: RapiOp*, id: string) { if (op != 0) { op->id = rz_str_dup(id); } }
-export fn rapi_summary(op: RapiOp*, text: string) { if (op != 0) { op->summary = rz_str_dup(text); } }
+export fn rapi_summary(op: RapiOp*, text: string) {
+  if (op != 0) {
+    op->summary = rz_str_dup(text);
+  }
+}
 export fn rapi_describe(op: RapiOp*, text: string) { if (op != 0) { op->desc = rz_str_dup(text); } }
 
 export fn rapi_tag(op: RapiOp*, tag: string) {
@@ -430,7 +492,14 @@ export fn rapi_param_default(op: RapiOp*, name: string, value: string) {
   }
 }
 
-fn rapi__add_param_op(op: RapiOp*, name: string, in: int32, t: RapiType*, required: bool, desc: string) {
+fn rapi__add_param_op(
+  op: RapiOp*,
+  name: string,
+  in: int32,
+  t: RapiType*,
+  required: bool,
+  desc: string
+) {
   var api: RapiApi* = rapi__api_of(op);
   if (api == 0) { return; }
   rapi__add_param(api, op, name, in, t, required, desc);
@@ -482,7 +551,7 @@ fn rapi__resp(op: RapiOp*, status: int32, t: RapiType*, list: bool, desc: string
   op->nresps = op->nresps + 1;
 }
 
-/// The operation needs an authenticated caller holding `scopes` (space-separated;
+/// the operation needs an authenticated caller holding `scopes` (space-separated
 /// "" for any authenticated caller).
 export fn rapi_secure(op: RapiOp*, scopes: string) {
   if (op == 0) { return; }
@@ -490,7 +559,7 @@ export fn rapi_secure(op: RapiOp*, scopes: string) {
   op->scopes = rz_str_dup(scopes);
 }
 
-/// The operation is open to anonymous callers even inside a secured group.
+/// the operation is open to anonymous callers even inside a secured group.
 export fn rapi_public(op: RapiOp*) {
   if (op == 0) { return; }
   op->security = false;
@@ -504,10 +573,14 @@ export fn rapi_deprecate(op: RapiOp*, since: int64, sunset: int64) {
   op->sunset_at = sunset;
 }
 
-/// Cache-Control for the operation's successful responses ("max-age=60", "no-store").
-export fn rapi_cache(op: RapiOp*, value: string) { if (op != 0) { op->cache_control = rz_str_dup(value); } }
+/// the Cache-Control header for the operation's successful responses ("max-age=60", "no-store").
+export fn rapi_cache(op: RapiOp*, value: string) {
+  if (op != 0) {
+    op->cache_control = rz_str_dup(value);
+  }
+}
 
-/// Body limit for this operation in bytes.
+/// body limit for this operation in bytes.
 export fn rapi_op_max_body(op: RapiOp*, bytes: int64) { if (op != 0) { op->max_body = bytes; } }
 
 export fn rapi_op_set_data(op: RapiOp*, ud: rawptr) { if (op != 0) { op->ud = ud; } }

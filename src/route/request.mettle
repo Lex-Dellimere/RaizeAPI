@@ -1,5 +1,5 @@
-// raize_api/route/request: parameters from the path, query and headers, typed and checked before the handler runs.
-// Query arrays use OpenAPI's default style (form, explode): ?tag=a&tag=b. Header and path arrays use the simple style: a,b.
+// raize_api/route/request: parameters from the path, query and headers, checked before the handler.
+// query arrays use the form style with explode (?tag=a&tag=b), others use the simple style (a,b).
 import "std/mem";
 import "json";
 import "raize_core/str/str";
@@ -11,13 +11,16 @@ import "../types/decode";
 import "../problem/problem";
 import "api";
 
-/// Parses a whole decimal int64: an optional '-', then digits, no overflow.
+/// parses a whole decimal int64: an optional '-', then digits, no overflow.
 export fn rapi_parse_int(s: string, out: int64*) -> bool {
   var n: int64 = (int64)s.length;
   if (n == 0 || n > 20) { return false; }
   var i: int64 = 0;
   var neg: bool = false;
-  if (s.chars[0] == 45) { neg = true; i = 1; }
+  if (s.chars[0] == 45) {
+    neg = true;
+    i = 1;
+  }
   if (i >= n) { return false; }
   var v: uint64 = 0;
   while (i < n) {
@@ -28,11 +31,15 @@ export fn rapi_parse_int(s: string, out: int64*) -> bool {
     i = i + 1;
   }
   if (!neg && v > (uint64)9223372036854775807) { return false; }
-  if (neg) { *out = (int64)((uint64)0 - v); } else { *out = (int64)v; }
+  if (neg) {
+    *out = (int64)((uint64)0 - v);
+  } else {
+    *out = (int64)v;
+  }
   return true;
 }
 
-/// Parses a JSON number (RFC 8259 grammar, correctly rounded).
+/// parses a JSON number (RFC 8259 grammar, correctly rounded).
 export fn rapi_parse_number(s: string, out: float64*) -> bool {
   if (s.length == 0) { return false; }
   var r: JsonReader;
@@ -44,7 +51,7 @@ export fn rapi_parse_number(s: string, out: float64*) -> bool {
   return true;
 }
 
-// Converts one text value into `v` as type t. Returns "" or what is wrong.
+// converts one text value into `v` as type t. returns "" or what is wrong.
 fn rapi__scalar(t: RapiType*, text: string, v: RapiValue*, arena: RzArena*) -> string {
   v->s = text;
   var k: int32 = t->kind;
@@ -64,8 +71,14 @@ fn rapi__scalar(t: RapiType*, text: string, v: RapiValue*, arena: RzArena*) -> s
     return "";
   }
   if (k == RAPI_T_BOOL) {
-    if (text == "true") { v->i = 1; return ""; }
-    if (text == "false") { v->i = 0; return ""; }
+    if (text == "true") {
+      v->i = 1;
+      return "";
+    }
+    if (text == "false") {
+      v->i = 0;
+      return "";
+    }
     return "must be true or false";
   }
   return rapi_string_issue(t, text, arena);
@@ -91,7 +104,10 @@ export fn rapi_query_pairs(r: RapiReq*, out: RapiPair**) -> int32 {
     if (q.chars[i] == 38) { total = total + 1; }
   }
   var pairs: RapiPair* = (RapiPair*)rz_arena_alloc(arena, total * (int64)sizeof(RapiPair));
-  if (pairs == 0) { *out = pairs; return 0; }
+  if (pairs == 0) {
+    *out = pairs;
+    return 0;
+  }
   var n: int32 = 0;
   var start: int64 = 0;
   var k: int64 = 0;
@@ -165,7 +181,7 @@ fn rapi__split_commas(s: string, arena: RzArena*, out: string**) -> int64 {
   return count;
 }
 
-/// returns: true when all are valid; otherwise r->errs says why
+/// returns: true when all are valid, otherwise r->errs says why
 export fn rapi__parse_params(r: RapiReq*, segs: string*) -> bool {
   var op: RapiOp* = r->op;
   var arena: RzArena* = r->ctx->arena;
@@ -200,7 +216,10 @@ export fn rapi__parse_params(r: RapiReq*, segs: string*) -> bool {
         continue;
       }
       var issue: string = rapi__scalar(t, texts[0], v, arena);
-      if (issue.length > 0) { rapi_errors_param(r->errs, loc, p->name, issue); continue; }
+      if (issue.length > 0) {
+        rapi_errors_param(r->errs, loc, p->name, issue);
+        continue;
+      }
       v->set = true;
       continue;
     }
@@ -225,11 +244,21 @@ export fn rapi__parse_params(r: RapiReq*, segs: string*) -> bool {
     }
     if (bad) { continue; }
     if (t->min_items != RAPI_UNSET && count < t->min_items) {
-      rapi_errors_param(r->errs, loc, p->name, rz_arena_str(arena, "must have at least {t->min_items} items"));
+      rapi_errors_param(
+        r->errs,
+        loc,
+        p->name,
+        rz_arena_str(arena, "must have at least {t->min_items} items")
+      );
       continue;
     }
     if (t->max_items != RAPI_UNSET && count > t->max_items) {
-      rapi_errors_param(r->errs, loc, p->name, rz_arena_str(arena, "must have at most {t->max_items} items"));
+      rapi_errors_param(
+        r->errs,
+        loc,
+        p->name,
+        rz_arena_str(arena, "must have at most {t->max_items} items")
+      );
       continue;
     }
     v->list = items;
@@ -250,7 +279,7 @@ fn rapi__val(r: RapiReq*, name: string) -> RapiValue* {
   return (RapiValue*)0;
 }
 
-/// True when parameter `name` was given (or has a default).
+/// true when parameter `name` was given (or has a default).
 export fn rapi_has(r: RapiReq*, name: string) -> bool {
   var v: RapiValue* = rapi__val(r, name);
   return v != 0 && v->set;
@@ -298,7 +327,7 @@ export fn rapi_int_at(r: RapiReq*, name: string, i: int64) -> int64 {
   return out;
 }
 
-/// The decoded request body (cast it to your struct), or 0 when there was none.
+/// the decoded request body (cast it to your struct), or 0 when there was none.
 export fn rapi_body_of(r: RapiReq*) -> rawptr { return r->body; }
 
 export fn rapi_body_has(r: RapiReq*, name: string) -> bool {

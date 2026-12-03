@@ -1,4 +1,4 @@
-// Routing, parameters, bodies, problems and the OpenAPI document.
+// routing, parameters, bodies, problems and the OpenAPI document.
 import "std/mem";
 import "raize_api/raize_api";
 import "raize_api/types/model";

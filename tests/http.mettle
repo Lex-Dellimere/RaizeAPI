@@ -1,4 +1,4 @@
-// Builds fake requests for rapi_handle and reads the responses.
+// builds fake requests for rapi_handle and reads the responses.
 import "std/mem";
 import "raize_core/str/str";
 import "raize_core/context/context";
@@ -14,7 +14,13 @@ export struct THttp {
 
 var g_t_arena: RzArena* = 0;
 
-export fn t_req(verb: string, path: string, query: string, body: string, headers: string) -> THttp* {
+export fn t_req(
+  verb: string,
+  path: string,
+  query: string,
+  body: string,
+  headers: string
+) -> THttp* {
   if (g_t_arena == 0) { g_t_arena = rz_arena_new(); }
   var h: THttp* = (THttp*)calloc(1, sizeof(THttp));
   h->arena = rz_arena_new();

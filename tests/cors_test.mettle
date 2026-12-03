@@ -53,7 +53,7 @@ fn main() -> int32 {
   h = get_with(api, "Origin: https://b.com:8443");
   t_str("allowed with port", t_hdr(h, "Access-Control-Allow-Origin"), "https://b.com:8443");
 
-  // Not in the list: never reflected.
+  // not in the list: never reflected.
   h = get_with(api, "Origin: https://evil.com");
   t_eq("denied still served", t_status(h), 200);
   t_str("denied: no ACAO", t_hdr(h, "Access-Control-Allow-Origin"), "");
@@ -161,7 +161,7 @@ fn main() -> int32 {
   h = get_with(api, "Origin: https://a.com");
   t_str("trailing slash in list", t_hdr(h, "Access-Control-Allow-Origin"), "https://a.com");
 
-  // Odd input never reflects and never crashes.
+  // odd input never reflects and never crashes.
   rapi_use_cors(api, "*", true, 0);
   h = get_with(api, "Origin: has space");
   t_str("origin with space", t_hdr(h, "Access-Control-Allow-Origin"), "");

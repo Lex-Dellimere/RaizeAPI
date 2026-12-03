@@ -1,4 +1,4 @@
-// Rate limiting: GCRA buckets, RateLimit headers, Retry-After, 429, eviction, threads.
+// rate limiting: GCRA buckets, RateLimit headers, Retry-After, 429, eviction, threads.
 import "std/mem";
 import "std/thread";
 import "raize_api/raize_api";
@@ -230,7 +230,10 @@ fn main() -> int32 {
   var tids: int64[4];
   var tid: uint32 = 0;
   for i in 0..4 { tids[i] = CreateThread(0, 0, &worker, 0, 0, &tid); }
-  for i in 0..4 { thread_join_infinite(tids[i]); thread_close(tids[i]); }
+  for i in 0..4 {
+    thread_join_infinite(tids[i]);
+    thread_close(tids[i]);
+  }
   t_eq("threads: exactly the limit passed", (int64)g_allowed, 1000);
 
   rapi__rate_clock_real();

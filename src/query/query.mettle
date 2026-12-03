@@ -83,7 +83,12 @@ fn rapi__mask_of(t: RapiType*, names: string) -> int64 {
   return m;
 }
 
-export fn rapi_listing(op: RapiOp*, t: RapiType*, def_limit: int64, max_limit: int64) -> RapiListing* {
+export fn rapi_listing(
+  op: RapiOp*,
+  t: RapiType*,
+  def_limit: int64,
+  max_limit: int64
+) -> RapiListing* {
   var l: RapiListing* = (RapiListing*)calloc(1, sizeof(RapiListing));
   l->type = t;
   l->def_limit = def_limit;
@@ -121,13 +126,19 @@ export fn rapi_listing_cursor(op: RapiOp*, l: RapiListing*) {
   rapi_field(page, "next_cursor", rapi_nullable(rapi_string_t()), 0, true);
 }
 
-/// Fields (space-separated names) the caller may sort on.
+/// fields (space-separated names) the caller may sort on.
 export fn rapi_listing_sort(op: RapiOp*, l: RapiListing*, names: string) {
   l->sortable = rapi__mask_of(l->type, names);
-  rapi_query(op, "sort", rapi_string_t(), false, rz_str_dup("Comma-separated fields, '-' for descending: " + names));
+  rapi_query(
+    op,
+    "sort",
+    rapi_string_t(),
+    false,
+    rz_str_dup("Comma-separated fields, '-' for descending: " + names)
+  );
 }
 
-/// Fields (space-separated names) the caller may filter on.
+/// fields (space-separated names) the caller may filter on.
 export fn rapi_listing_filter(op: RapiOp*, l: RapiListing*, names: string) {
   l->filterable = rapi__mask_of(l->type, names);
   var ft: RapiType* = rapi_object_t("", 0);
@@ -139,14 +150,14 @@ export fn rapi_listing_filter(op: RapiOp*, l: RapiListing*, names: string) {
   rapi_query(op, "filter", ft, false, "filter[field]=value or filter[field][op]=value; op is eq, ne, lt, lte, gt, gte, contains or in");
 }
 
-/// Lets the caller pick the members of each item with fields=a,b.
+/// the caller picks the members of each item with fields=a,b.
 export fn rapi_listing_fields(op: RapiOp*, l: RapiListing*) {
   l->sparse = true;
   rapi_query(op, "fields", rapi_string_t(), false, "Comma-separated members to include in each item");
 }
 
-// Cursors: base64url (RFC 4648 section 5, no padding) of the decimal id.
-// Opaque to callers; not signed, so treat a cursor as a hint, not a credential.
+// cursors: base64url (RFC 4648 section 5, no padding) of the decimal id.
+// opaque to callers, not signed, so treat a cursor as a hint, not a credential.
 
 fn rapi__b64_val(c: int32) -> int32 {
   if (c >= 65 && c <= 90) { return c - 65; }
@@ -200,8 +211,14 @@ export fn rapi_cursor_decode(s: string, out: int64*) -> bool {
     }
     buf[k] = (uint8)((v >> 16) & 255);
     k = k + 1;
-    if (got >= 3) { buf[k] = (uint8)((v >> 8) & 255); k = k + 1; }
-    if (got == 4) { buf[k] = (uint8)(v & 255); k = k + 1; }
+    if (got >= 3) {
+      buf[k] = (uint8)((v >> 8) & 255);
+      k = k + 1;
+    }
+    if (got == 4) {
+      buf[k] = (uint8)(v & 255);
+      k = k + 1;
+    }
     i = i + 4;
   }
   return rapi_parse_int(rz_str_view(&buf[0], k), out) && *out >= 0;
@@ -223,29 +240,50 @@ fn rapi__filter_op(s: string) -> int32 {
   return 0;
 }
 
-fn rapi__filter_value(r: RapiReq*, t: RapiType*, f: RapiFilter*, text: string, name: string) -> bool {
+fn rapi__filter_value(
+  r: RapiReq*,
+  t: RapiType*,
+  f: RapiFilter*,
+  text: string,
+  name: string
+) -> bool {
   var arena: RzArena* = r->ctx->arena;
   if (t->kind == RAPI_T_INT) {
     var v: int64 = 0;
-    if (!rapi_parse_int(text, &v)) { rapi__bad(r, name, "must be an integer"); return false; }
+    if (!rapi_parse_int(text, &v)) {
+      rapi__bad(r, name, "must be an integer");
+      return false;
+    }
     f->i = v;
     f->f = (float64)v;
     return true;
   }
   if (t->kind == RAPI_T_NUMBER) {
     var x: float64 = 0.0;
-    if (!rapi_parse_number(text, &x)) { rapi__bad(r, name, "must be a number"); return false; }
+    if (!rapi_parse_number(text, &x)) {
+      rapi__bad(r, name, "must be a number");
+      return false;
+    }
     f->f = x;
     return true;
   }
   if (t->kind == RAPI_T_BOOL) {
-    if (text == "true") { f->i = 1; return true; }
-    if (text == "false") { f->i = 0; return true; }
+    if (text == "true") {
+      f->i = 1;
+      return true;
+    }
+    if (text == "false") {
+      f->i = 0;
+      return true;
+    }
     rapi__bad(r, name, "must be true or false");
     return false;
   }
   if (t->kind == RAPI_T_STRING) {
-    if (rapi_utf8_count(text) < 0) { rapi__bad(r, name, "must be valid UTF-8"); return false; }
+    if (rapi_utf8_count(text) < 0) {
+      rapi__bad(r, name, "must be valid UTF-8");
+      return false;
+    }
     return true;
   }
   rapi__bad(r, name, "cannot be filtered");
@@ -254,25 +292,49 @@ fn rapi__filter_value(r: RapiReq*, t: RapiType*, f: RapiFilter*, text: string, n
 
 fn rapi__parse_filter(r: RapiReq*, q: RapiQuery*, l: RapiListing*, name: string, value: string) {
   var rest: string = rz_str_from(name, 6);
-  if (rest.length < 3 || rest.chars[0] != 91) { rapi__bad(r, name, "use filter[field]=value"); return; }
+  if (rest.length < 3 || rest.chars[0] != 91) {
+    rapi__bad(r, name, "use filter[field]=value");
+    return;
+  }
   var close: int64 = rz_str_find_byte(rest, 93);
-  if (close < 2) { rapi__bad(r, name, "use filter[field]=value"); return; }
+  if (close < 2) {
+    rapi__bad(r, name, "use filter[field]=value");
+    return;
+  }
   var field: string = rz_str_sub(rest, 1, close);
   var after: string = rz_str_from(rest, close + 1);
   var op: int32 = RAPI_F_EQ;
   if (after.length > 0) {
-    if (after.length < 3 || after.chars[0] != 91 || after.chars[after.length - 1] != 93) { rapi__bad(r, name, "use filter[field][op]=value"); return; }
+    if (after.length < 3 || after.chars[0] != 91 || after.chars[after.length - 1] != 93) {
+      rapi__bad(r, name, "use filter[field][op]=value");
+      return;
+    }
     op = rapi__filter_op(rz_str_sub(after, 1, (int64)after.length - 1));
-    if (op == 0) { rapi__bad(r, name, "the operator must be eq, ne, lt, lte, gt, gte, contains or in"); return; }
+    if (op == 0) {
+      rapi__bad(r, name, "the operator must be eq, ne, lt, lte, gt, gte, contains or in");
+      return;
+    }
   }
   var t: RapiType* = l->type;
   var fi: int32 = rapi_field_index(t, field);
-  if (fi < 0 || (l->filterable & ((int64)1 << (int64)fi)) == 0) { rapi__bad(r, name, "is not a field you can filter on"); return; }
+  if (fi < 0 || (l->filterable & ((int64)1 << (int64)fi)) == 0) {
+    rapi__bad(r, name, "is not a field you can filter on");
+    return;
+  }
   var ft: RapiType* = t->fields[fi].type;
-  if (op == RAPI_F_CONTAINS && ft->kind != RAPI_T_STRING) { rapi__bad(r, name, "contains works on text fields only"); return; }
+  if (op == RAPI_F_CONTAINS && ft->kind != RAPI_T_STRING) {
+    rapi__bad(r, name, "contains works on text fields only");
+    return;
+  }
   var ordered: bool = op == RAPI_F_LT || op == RAPI_F_LTE || op == RAPI_F_GT || op == RAPI_F_GTE;
-  if (ordered && ft->kind == RAPI_T_BOOL) { rapi__bad(r, name, "booleans have no order"); return; }
-  if (q->nfilters >= RAPI_FILTERS_MAX) { rapi__bad(r, name, "too many filters (at most 8)"); return; }
+  if (ordered && ft->kind == RAPI_T_BOOL) {
+    rapi__bad(r, name, "booleans have no order");
+    return;
+  }
+  if (q->nfilters >= RAPI_FILTERS_MAX) {
+    rapi__bad(r, name, "too many filters (at most 8)");
+    return;
+  }
   var f: RapiFilter* = &q->filters[q->nfilters];
   f->field = fi;
   f->op = op;
@@ -282,7 +344,10 @@ fn rapi__parse_filter(r: RapiReq*, q: RapiQuery*, l: RapiListing*, name: string,
     for i in 0..value.length {
       if (value.chars[i] == 44) { count = count + 1; }
     }
-    if (count > 64) { rapi__bad(r, name, "in takes at most 64 values"); return; }
+    if (count > 64) {
+      rapi__bad(r, name, "in takes at most 64 values");
+      return;
+    }
     f->list = (string*)rz_arena_alloc(r->ctx->arena, count * (int64)sizeof(string));
     var start: int64 = 0;
     var k: int64 = 0;
@@ -311,13 +376,19 @@ fn rapi__parse_sort(r: RapiReq*, q: RapiQuery*, l: RapiListing*, value: string) 
       var item: string = rz_str_sub(value, start, (int64)i);
       start = (int64)i + 1;
       var desc: bool = false;
-      if (item.length > 0 && item.chars[0] == 45) { desc = true; item = rz_str_from(item, 1); }
+      if (item.length > 0 && item.chars[0] == 45) {
+        desc = true;
+        item = rz_str_from(item, 1);
+      }
       var fi: int32 = rapi_field_index(l->type, item);
       if (fi < 0 || (l->sortable & ((int64)1 << (int64)fi)) == 0) {
         rapi__bad(r, "sort", "'" + item + "' is not a field you can sort on");
         return;
       }
-      if (q->nsorts >= RAPI_SORTS_MAX) { rapi__bad(r, "sort", "at most 4 sort fields"); return; }
+      if (q->nsorts >= RAPI_SORTS_MAX) {
+        rapi__bad(r, "sort", "at most 4 sort fields");
+        return;
+      }
       q->sorts[q->nsorts].field = fi;
       q->sorts[q->nsorts].desc = desc;
       q->nsorts = q->nsorts + 1;
@@ -348,14 +419,26 @@ export fn rapi_query_parse(r: RapiReq*, q: RapiQuery*) -> int32 {
     var name: string = pairs[i].name;
     var value: string = pairs[i].value;
     if (rz_str_starts(name, "filter")) {
-      if (l->filterable == 0) { rapi__bad(r, name, "this list has no filters"); continue; }
+      if (l->filterable == 0) {
+        rapi__bad(r, name, "this list has no filters");
+        continue;
+      }
       rapi__parse_filter(r, q, l, name, value);
     } else if (name == "sort") {
-      if (l->sortable == 0) { rapi__bad(r, "sort", "this list cannot be sorted"); continue; }
-      if (q->nsorts > 0) { rapi__bad(r, "sort", "is given more than once"); continue; }
+      if (l->sortable == 0) {
+        rapi__bad(r, "sort", "this list cannot be sorted");
+        continue;
+      }
+      if (q->nsorts > 0) {
+        rapi__bad(r, "sort", "is given more than once");
+        continue;
+      }
       rapi__parse_sort(r, q, l, value);
     } else if (name == "fields") {
-      if (!l->sparse) { rapi__bad(r, "fields", "this list does not take fields"); continue; }
+      if (!l->sparse) {
+        rapi__bad(r, "fields", "this list does not take fields");
+        continue;
+      }
       var m: int64 = 0;
       var start: int64 = 0;
       var n: int64 = (int64)value.length;
@@ -379,7 +462,9 @@ export fn rapi_query_parse(r: RapiReq*, q: RapiQuery*) -> int32 {
   return RAPI_NEXT;
 }
 
-fn rapi__str_at(rec: rawptr, f: RapiField*) -> string { return *(string*)((uint8*)rec + f->offset); }
+fn rapi__str_at(rec: rawptr, f: RapiField*) -> string {
+  return *(string*)((uint8*)rec + f->offset);
+}
 
 fn rapi__int_at(rec: rawptr, f: RapiField*) -> int64 {
   var p: uint8* = (uint8*)rec + f->offset;
@@ -422,7 +507,14 @@ fn rapi__contains(hay: string, needle: string) -> bool {
   return rz_str_find(rz_str_lower(hay), rz_str_lower(needle)) >= 0;
 }
 
-fn rapi__one(t: RapiType*, f: RapiFilter*, rec: rawptr, text: string, i: int64, x: float64) -> int32 {
+fn rapi__one(
+  t: RapiType*,
+  f: RapiFilter*,
+  rec: rawptr,
+  text: string,
+  i: int64,
+  x: float64
+) -> int32 {
   var fd: RapiField* = &t->fields[f->field];
   var k: int32 = fd->type->kind;
   if (k == RAPI_T_STRING) { return rapi__cmp_text(rapi__str_at(rec, fd), text); }
@@ -457,7 +549,10 @@ fn rapi__keep(q: RapiQuery*, t: RapiType*, rec: rawptr) -> bool {
         if (ft->kind == RAPI_T_INT) { rapi_parse_int(f->list[j], &tmp.i); }
         if (ft->kind == RAPI_T_NUMBER) { rapi_parse_number(f->list[j], &tmp.f); }
         if (ft->kind == RAPI_T_BOOL && f->list[j] == "true") { tmp.i = 1; }
-        if (rapi__one(t, &tmp, rec, f->list[j], tmp.i, tmp.f) == 0) { hit = true; break; }
+        if (rapi__one(t, &tmp, rec, f->list[j], tmp.i, tmp.f) == 0) {
+          hit = true;
+          break;
+        }
       }
       if (!hit) { return false; }
       continue;
@@ -509,8 +604,14 @@ fn rapi__sort(q: RapiQuery*, t: RapiType*, items: uint8*, idx: int32*, tmp: int3
           var rb: rawptr = (rawptr)(items + (int64)src[j] * t->size);
           take_left = rapi__cmp_items(q, t, ra, rb) <= 0;
         }
-        if (take_left) { dst[k] = src[i]; i = i + 1; }
-        else { dst[k] = src[j]; j = j + 1; }
+        if (take_left) {
+          dst[k] = src[i];
+          i = i + 1;
+        }
+        else {
+          dst[k] = src[j];
+          j = j + 1;
+        }
         k = k + 1;
       }
       lo = hi;
@@ -524,7 +625,15 @@ fn rapi__sort(q: RapiQuery*, t: RapiType*, items: uint8*, idx: int32*, tmp: int3
 }
 
 /// returns: false when the arena ran out
-export fn rapi_query_apply(q: RapiQuery*, t: RapiType*, items: rawptr, n: int64, arena: RzArena*, out_items: rawptr*, out_n: int64*) -> bool {
+export fn rapi_query_apply(
+  q: RapiQuery*,
+  t: RapiType*,
+  items: rawptr,
+  n: int64,
+  arena: RzArena*,
+  out_items: rawptr*,
+  out_n: int64*
+) -> bool {
   var base: uint8* = (uint8*)items;
   var idx: int32* = (int32*)rz_arena_alloc(arena, (n + 1) * 4);
   var tmp: int32* = (int32*)rz_arena_alloc(arena, (n + 1) * 4);
@@ -559,7 +668,7 @@ export fn rapi_query_apply(q: RapiQuery*, t: RapiType*, items: rawptr, n: int64,
   return true;
 }
 
-// The request URL with limit/offset/cursor replaced.
+// the request URL with limit/offset/cursor replaced.
 fn rapi__page_url(r: RapiReq*, limit: int64, offset: int64, cursor: string) -> string {
   var b: RzBuf* = rz_buf_new();
   rz_buf_add(b, r->ctx->req->path);
@@ -603,7 +712,13 @@ fn rapi__link(b: RzBuf*, url: string, rel: string) {
   rz_buf_add_byte(b, 34);
 }
 
-export fn rapi_json_page(r: RapiReq*, q: RapiQuery*, t: RapiType*, items: rawptr, n: int64) -> int32 {
+export fn rapi_json_page(
+  r: RapiReq*,
+  q: RapiQuery*,
+  t: RapiType*,
+  items: rawptr,
+  n: int64
+) -> int32 {
   var arena: RzArena* = r->ctx->arena;
   var cursor_mode: bool = q->listing != 0 && q->listing->cursor;
   var next_cursor: string = "";
@@ -611,7 +726,9 @@ export fn rapi_json_page(r: RapiReq*, q: RapiQuery*, t: RapiType*, items: rawptr
   var links: RzBuf* = rz_buf_new();
   if (cursor_mode) {
     rapi__link(links, rapi__page_url(r, q->limit, -1, ""), "first");
-    if (next_cursor.length > 0) { rapi__link(links, rapi__page_url(r, q->limit, -1, next_cursor), "next"); }
+    if (next_cursor.length > 0) {
+      rapi__link(links, rapi__page_url(r, q->limit, -1, next_cursor), "next");
+    }
   } else {
     rapi__link(links, rapi__page_url(r, q->limit, 0, ""), "first");
     if (q->offset > 0) {
@@ -619,7 +736,9 @@ export fn rapi_json_page(r: RapiReq*, q: RapiQuery*, t: RapiType*, items: rawptr
       if (prev < 0) { prev = 0; }
       rapi__link(links, rapi__page_url(r, q->limit, prev, ""), "prev");
     }
-    if (q->offset + n < q->total) { rapi__link(links, rapi__page_url(r, q->limit, q->offset + n, ""), "next"); }
+    if (q->offset + n < q->total) {
+      rapi__link(links, rapi__page_url(r, q->limit, q->offset + n, ""), "next");
+    }
   }
   rz_ctx_set_header(r->ctx, "Link", rz_arena_str(arena, rz_buf_str(links)));
   rz_buf_free(links);

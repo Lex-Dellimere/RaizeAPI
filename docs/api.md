@@ -63,7 +63,7 @@ Exported functions by module. Import a module as `import "raize_api/<path>";`, o
 - `rapi_listing_cursor(op: RapiOp*, l: RapiListing*)`
 - `rapi_listing_sort(op: RapiOp*, l: RapiListing*, names: string)` Fields (space-separated names) the caller may sort on.
 - `rapi_listing_filter(op: RapiOp*, l: RapiListing*, names: string)` Fields (space-separated names) the caller may filter on.
-- `rapi_listing_fields(op: RapiOp*, l: RapiListing*)` Lets the caller pick the members of each item with fields=a,b.
+- `rapi_listing_fields(op: RapiOp*, l: RapiListing*)` The caller picks the members of each item with fields=a,b.
 - `rapi_cursor_encode(after: int64, arena: RzArena*) -> string`
 - `rapi_cursor_decode(s: string, out: int64*) -> bool`
 - `rapi_query_parse(r: RapiReq*, q: RapiQuery*) -> int32`

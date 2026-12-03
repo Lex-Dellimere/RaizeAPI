@@ -67,8 +67,12 @@ fn rapi__schema_members(d: RapiDoc*, t: RapiType*) {
   }
   if (t->kind == RAPI_T_INT) {
     var is32: bool = t->size == 4;
-    if (t->minimum != RAPI_UNSET && !(is32 && t->minimum == -2147483648)) { codec_json_field_int(w, "minimum", t->minimum); }
-    if (t->maximum != RAPI_UNSET && !(is32 && t->maximum == 2147483647)) { codec_json_field_int(w, "maximum", t->maximum); }
+    if (t->minimum != RAPI_UNSET && !(is32 && t->minimum == -2147483648)) {
+      codec_json_field_int(w, "minimum", t->minimum);
+    }
+    if (t->maximum != RAPI_UNSET && !(is32 && t->maximum == 2147483647)) {
+      codec_json_field_int(w, "maximum", t->maximum);
+    }
   }
   if (t->kind == RAPI_T_ARRAY) {
     codec_json_key(w, "items");
@@ -133,7 +137,10 @@ fn rapi__schema(d: RapiDoc*, t: RapiType*) {
 }
 
 fn rapi__schema_of(d: RapiDoc*, t: RapiType*, list: bool) {
-  if (!list) { rapi__schema(d, t); return; }
+  if (!list) {
+    rapi__schema(d, t);
+    return;
+  }
   var w: CodecJson* = &d->w;
   codec_json_object(w);
   codec_json_field_string(w, "type", "array");
@@ -228,7 +235,11 @@ fn rapi__operation(d: RapiDoc*, api: RapiApi*, op: RapiOp*) {
       rapi__schema_members(d, p->type);
       if (p->def.length > 0) {
         codec_json_key(w, "default");
-        if (p->type->kind == RAPI_T_STRING) { codec_json_string(w, p->def); } else { codec_json_raw(w, p->def); }
+        if (p->type->kind == RAPI_T_STRING) {
+          codec_json_string(w, p->def);
+        } else {
+          codec_json_raw(w, p->def);
+        }
       }
       codec_json_end(w);
       codec_json_end(w);

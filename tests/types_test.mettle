@@ -1,4 +1,4 @@
-// Types: building, decoding, validation errors and encoding.
+// types: building, decoding, validation errors and encoding.
 import "std/mem";
 import "raize_api/raize_api";
 import "codec/core/list";
@@ -18,7 +18,13 @@ struct Task {
 fn tag_type() -> RapiType* {
   var v: Tag;
   var t: RapiType* = rapi_object_t("Tag", (int64)sizeof(Tag));
-  rapi_field(t, "name", rapi_len(rapi_string_t(), 1, 8), (int64)((uint8*)&v.name - (uint8*)&v), true);
+  rapi_field(
+    t,
+    "name",
+    rapi_len(rapi_string_t(), 1, 8),
+    (int64)((uint8*)&v.name - (uint8*)&v),
+    true
+  );
   return t;
 }
 
@@ -31,7 +37,13 @@ fn task_type() -> RapiType* {
   rapi_field(t, "done", rapi_bool_t(), (int64)((uint8*)&v.done - base), false);
   rapi_field(t, "prio", rapi_range(rapi_int32_t(), 1, 5), (int64)((uint8*)&v.prio - base), false);
   rapi_field(t, "score", rapi_number_t(), (int64)((uint8*)&v.score - base), false);
-  rapi_field(t, "tags", rapi_items(rapi_array_t(tag_type()), RAPI_UNSET, 3), (int64)((uint8*)&v.tags - base), false);
+  rapi_field(
+    t,
+    "tags",
+    rapi_items(rapi_array_t(tag_type()), RAPI_UNSET, 3),
+    (int64)((uint8*)&v.tags - base),
+    false
+  );
   rapi_field(t, "meta", rapi_nullable(rapi_any_t()), (int64)((uint8*)&v.meta - base), false);
   rapi_read_only(t, "id");
   return t;
@@ -52,7 +64,14 @@ fn main() -> int32 {
   memset((rawptr)&v, 0, sizeof(Task));
   var present: int64 = 0;
 
-  var rc: int32 = rapi_decode(t, "{{\"title\":\"milk\",\"done\":true,\"prio\":2,\"score\":1.5,\"tags\":[{{\"name\":\"a\"},{{\"name\":\"b\\u00e9\"}],\"meta\":{{\"x\":[1,2]}}", (rawptr)&v, a, &e, &present);
+  var rc: int32 = rapi_decode(
+    t,
+    "{{\"title\":\"milk\",\"done\":true,\"prio\":2,\"score\":1.5,\"tags\":[{{\"name\":\"a\"},{{\"name\":\"b\\u00e9\"}],\"meta\":{{\"x\":[1,2]}}",
+    (rawptr)&v,
+    a,
+    &e,
+    &present
+  );
   t_eq("ok rc", (int64)rc, RAPI_DECODE_OK);
   t_str("title", v.title, "milk");
   t_ok("done", v.done);

@@ -1,4 +1,4 @@
-// Bearer tokens, API keys, scopes, policies and the OpenAPI security scheme.
+// bearer tokens, API keys, scopes, policies and the OpenAPI security scheme.
 import "std/mem";
 import "raize_api/raize_api";
 import "raize_api/auth/auth";
@@ -19,27 +19,52 @@ fn go(api: RapiApi*, path: string, hdrs: string) -> THttp* {
 fn verify(r: RapiReq*, token: string) -> bool {
   g_calls = g_calls + 1;
   if (token == "good-token" || token == "Zm9v+/=") {
-    r->subject = "alice"; r->scopes = "read write"; r->principal = (rawptr)&g_user; return true;
+    r->subject = "alice";
+    r->scopes = "read write";
+    r->principal = (rawptr)&g_user;
+    return true;
   }
-  if (token == "admin-token") { r->subject = "root"; r->scopes = "read write admin"; return true; }
-  if (token == "none-token") { r->subject = "bob"; r->scopes = ""; return true; }
-  if (token == "mal-token") { r->subject = "mallory"; r->scopes = "read"; return true; }
+  if (token == "admin-token") {
+    r->subject = "root";
+    r->scopes = "read write admin";
+    return true;
+  }
+  if (token == "none-token") {
+    r->subject = "bob";
+    r->scopes = "";
+    return true;
+  }
+  if (token == "mal-token") {
+    r->subject = "mallory";
+    r->scopes = "read";
+    return true;
+  }
   if (token == "half-token") {
     // A verifier that sets things and then says no must not leak them.
-    r->subject = "half"; r->scopes = "admin"; return false;
+    r->subject = "half";
+    r->scopes = "admin";
+    return false;
   }
   return false;
 }
 
 fn verify_key(r: RapiReq*, key: string) -> bool {
-  if (key == "secret-1") { r->subject = "svc"; r->scopes = "read"; return true; }
+  if (key == "secret-1") {
+    r->subject = "svc";
+    r->scopes = "read";
+    return true;
+  }
   return false;
 }
 
 fn who(r: RapiReq*) -> int32 {
   var p: int32 = 0;
   if (r->principal != 0) { p = 1; }
-  return rapi_json_text(r, 200, rz_arena_str(r->ctx->arena, "{{\"sub\":\"{r->subject}\",\"principal\":{p}}"));
+  return rapi_json_text(
+    r,
+    200,
+    rz_arena_str(r->ctx->arena, "{{\"sub\":\"{r->subject}\",\"principal\":{p}}")
+  );
 }
 
 fn scopes(r: RapiReq*) -> int32 {
@@ -155,7 +180,7 @@ fn main() -> int32 {
   h = go(api, "/api/me", authz("Bearergood-token"));
   t_eq("no space after scheme", t_status(h), 401);
 
-  // Malformed values: 401 invalid_token, never a crash, on public operations too.
+  // malformed values: 401 invalid_token, never a crash, on public operations too.
   var bad: string[10] = ["Bearer", "Bearer ", "Bearer a b", "Bearer \"good-token\"", "Bearer =x", "Bearer x=y",
     "Bearer ===", "Bearer café", "Bearer a,b", "Bearer good-token;"];
   for i in 0..10 {

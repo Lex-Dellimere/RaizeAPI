@@ -22,17 +22,17 @@ const RAPI__KEY_SUBJECT: int32 = 117;
 const RAPI__KEY_IP: int32 = 105;
 const RAPI__KEY_CUSTOM: int32 = 107;
 
-// One caller's bucket.
+// one caller's bucket.
 struct RapiRateEntry {
   hash: uint64;
-  tat: int64;  // theoretical arrival time, microseconds; 0 when the slot is empty
+  tat: int64;  // theoretical arrival time, microseconds, 0 when the slot is empty
   opid: int64;
   klen: int32;
   used: bool;
   key: uint8[48];
 }
 
-// An API's limiter, in api->limiter.
+// an API's limiter, in api->limiter.
 struct RapiLimiter {
   mu: int64;
   tab: RapiRateEntry*;
@@ -43,7 +43,7 @@ struct RapiLimiter {
   key_fn: fn(RapiReq*) -> string;
 }
 
-// An operation's own policy. Written at startup only.
+// an operation's own policy. written at startup only.
 struct RapiOpRate {
   op: RapiOp*;
   limit: int64;
@@ -62,7 +62,11 @@ export fn rapi__rate_clock_real() { g_rate_clock = &rapi__rate_real_clock; }
 
 fn rapi__now_us() -> int64 {
   var ms: int64 = 0;
-  if (g_rate_clock != 0) { ms = g_rate_clock(); } else { ms = time_mono_ms(); }
+  if (g_rate_clock != 0) {
+    ms = g_rate_clock();
+  } else {
+    ms = time_mono_ms();
+  }
   return ms * 1000;
 }
 
@@ -105,9 +109,17 @@ fn rapi__key_same(e: RapiRateEntry*, kind: int32, key: string, klen: int32) -> b
   return true;
 }
 
-// Takes one request's worth from the bucket of (kind, key, opid) under `limit` per
-// `window` seconds. Thread safe.
-fn rapi__take(lim: RapiLimiter*, kind: int32, key: string, opid: int64, limit: int64, window: int64, out: RapiRateOut*) {
+// takes one request's worth from the bucket of (kind, key, opid) under `limit` per
+// `window` seconds. thread safe.
+fn rapi__take(
+  lim: RapiLimiter*,
+  kind: int32,
+  key: string,
+  opid: int64,
+  limit: int64,
+  window: int64,
+  out: RapiRateOut*
+) {
   var hash: uint64 = rapi__hash(lim->seed, kind, key, opid);
   var klen: int32 = 1;
   var keep: int64 = (int64)key.length;
@@ -190,7 +202,10 @@ fn rapi__w_int(w: RapiW*, v: int64) {
   var n: int32 = 0;
   var x: int64 = v;
   if (x < 0) { x = 0; }
-  if (x == 0) { digits[0] = 48; n = 1; }
+  if (x == 0) {
+    digits[0] = 48;
+    n = 1;
+  }
   while (x > 0) {
     digits[n] = (uint8)(48 + (int32)(x % 10));
     x = x / 10;
@@ -208,8 +223,17 @@ fn rapi__w_name(w: RapiW*, name: string) {
   if (n > 64) { n = 64; }
   for i in 0..n {
     var c: int32 = (int32)name.chars[i];
-    var ok: bool = (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c == 46 || c == 95 || c == 45;
-    if (ok) { rapi__w_byte(w, c); } else { rapi__w_byte(w, 95); }
+    var ok: bool = (c >= 97 && c <= 122) ||
+      (c >= 65 && c <= 90) ||
+      (c >= 48 && c <= 57) ||
+      c == 46 ||
+      c == 95 ||
+      c == 45;
+    if (ok) {
+      rapi__w_byte(w, c);
+    } else {
+      rapi__w_byte(w, 95);
+    }
   }
   rapi__w_byte(w, 34);
 }
@@ -225,7 +249,14 @@ fn rapi__secs_up(us: int64) -> int64 {
   return s;
 }
 
-fn rapi__set_rate_headers(ctx: RzContext*, name: string, limit: int64, window: int64, remaining: int64, t_secs: int64) {
+fn rapi__set_rate_headers(
+  ctx: RzContext*,
+  name: string,
+  limit: int64,
+  window: int64,
+  remaining: int64,
+  t_secs: int64
+) {
   var w: RapiW;
   rapi__w_open(&w, ctx->arena, 128);
   rapi__w_name(&w, name);
@@ -318,17 +349,20 @@ fn rapi__rate_hook(r: RapiReq*) -> int32 {
   return RAPI_NEXT;
 }
 
-// Setup (startup only, one thread)
+// setup (startup only, one thread)
 
 fn rapi__new_table(n: int32) -> RapiRateEntry* {
   return (RapiRateEntry*)calloc((int64)n, sizeof(RapiRateEntry));
 }
 
-// The API's limiter, made with the hook on first use. 0 after recording a mistake.
+// the API's limiter, made with the hook on first use. 0 after recording a mistake.
 fn rapi__limiter_of(api: RapiApi*) -> RapiLimiter* {
   if (api->limiter != 0) { return (RapiLimiter*)api->limiter; }
   var lim: RapiLimiter* = (RapiLimiter*)calloc(1, sizeof(RapiLimiter));
-  if (lim == 0) { rapi__set_error(api, "rate limit: out of memory"); return (RapiLimiter*)0; }
+  if (lim == 0) {
+    rapi__set_error(api, "rate limit: out of memory");
+    return (RapiLimiter*)0;
+  }
   lim->tab = rapi__new_table(RAPI__RATE_DEFAULT_SLOTS);
   if (lim->tab == 0) {
     free((rawptr)lim);
@@ -387,8 +421,8 @@ export fn rapi_op_rate(op: RapiOp*, limit: int64, window_secs: int64) {
   if (owner != 0) { rapi__limiter_of(owner); }
 }
 
-/// Sets how many callers the API's limiter can remember (default 4096, at least 16).
-/// Each takes 80 bytes. Call it at startup, before serving: it forgets everyone.
+/// sets how many callers the API's limiter can remember (default 4096, at least 16).
+/// each takes 80 bytes. call it at startup, before serving: it forgets everyone.
 export fn rapi_rate_table_size(api: RapiApi*, entries: int32) {
   var lim: RapiLimiter* = rapi__limiter_of(api);
   if (lim == 0) { return; }
@@ -396,7 +430,10 @@ export fn rapi_rate_table_size(api: RapiApi*, entries: int32) {
   if (n < RAPI__RATE_MIN_SLOTS) { n = RAPI__RATE_MIN_SLOTS; }
   if (n > RAPI__RATE_MAX_SLOTS) { n = RAPI__RATE_MAX_SLOTS; }
   var t: RapiRateEntry* = rapi__new_table(n);
-  if (t == 0) { rapi__set_error(api, "rate limit: out of memory"); return; }
+  if (t == 0) {
+    rapi__set_error(api, "rate limit: out of memory");
+    return;
+  }
   mutex_lock_infinite(lim->mu);
   free((rawptr)lim->tab);
   lim->tab = t;

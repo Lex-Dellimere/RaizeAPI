@@ -15,7 +15,14 @@ var g_now: int64 = 1000000;
 
 fn clock() -> int64 { return g_now; }
 
-fn go(api: RapiApi*, verb: string, path: string, query: string, body: string, hdrs: string) -> THttp* {
+fn go(
+  api: RapiApi*,
+  verb: string,
+  path: string,
+  query: string,
+  body: string,
+  hdrs: string
+) -> THttp* {
   var h: THttp* = t_req(verb, path, query, body, hdrs);
   rapi_handle(api, &h->ctx);
   return h;

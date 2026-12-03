@@ -105,7 +105,9 @@ fn rapi__type_new(kind: int32, size: int64) -> RapiType* {
   return t;
 }
 
-export fn rapi_string_t() -> RapiType* { return rapi__type_new(RAPI_T_STRING, (int64)sizeof(string)); }
+export fn rapi_string_t() -> RapiType* {
+  return rapi__type_new(RAPI_T_STRING, (int64)sizeof(string));
+}
 
 export fn rapi_int64_t() -> RapiType* {
   var t: RapiType* = rapi__type_new(RAPI_T_INT, 8);
@@ -143,7 +145,13 @@ export fn rapi_object_t(name: string, size: int64) -> RapiType* {
   return t;
 }
 
-export fn rapi_field(t: RapiType*, name: string, ft: RapiType*, offset: int64, required: bool) -> RapiField* {
+export fn rapi_field(
+  t: RapiType*,
+  name: string,
+  ft: RapiType*,
+  offset: int64,
+  required: bool
+) -> RapiField* {
   if (t == 0 || t->kind != RAPI_T_OBJECT || t->nfields >= RAPI_FIELDS_MAX) { return (RapiField*)0; }
   var f: RapiField* = &t->fields[t->nfields];
   f->name = rapi__dup(name);
@@ -156,7 +164,7 @@ export fn rapi_field(t: RapiType*, name: string, ft: RapiType*, offset: int64, r
   return f;
 }
 
-/// The field named `name`, or 0.
+/// the field named `name`, or 0.
 export fn rapi_field_get(t: RapiType*, name: string) -> RapiField* {
   if (t == 0) { return (RapiField*)0; }
   for i in 0..t->nfields {
@@ -165,7 +173,7 @@ export fn rapi_field_get(t: RapiType*, name: string) -> RapiField* {
   return (RapiField*)0;
 }
 
-/// Index of field `name`, or -1.
+/// index of field `name`, or -1.
 export fn rapi_field_index(t: RapiType*, name: string) -> int32 {
   if (t == 0) { return -1; }
   for i in 0..t->nfields {
@@ -174,23 +182,23 @@ export fn rapi_field_index(t: RapiType*, name: string) -> int32 {
   return -1;
 }
 
-// Constraints. Each returns its type so calls can be chained into a field.
+// constraints, each returns its type so calls can be chained into a field.
 
-/// Strings: length limits in code points (RAPI_UNSET for no limit).
+/// strings: length limits in code points (RAPI_UNSET for no limit).
 export fn rapi_len(t: RapiType*, min: int64, max: int64) -> RapiType* {
   t->min_len = min;
   t->max_len = max;
   return t;
 }
 
-/// Integers: value limits (RAPI_UNSET for no limit).
+/// integers: value limits (RAPI_UNSET for no limit).
 export fn rapi_range(t: RapiType*, min: int64, max: int64) -> RapiType* {
   t->minimum = min;
   t->maximum = max;
   return t;
 }
 
-/// Arrays: item count limits.
+/// arrays: item count limits.
 export fn rapi_items(t: RapiType*, min: int64, max: int64) -> RapiType* {
   t->min_items = min;
   t->max_items = max;
@@ -225,7 +233,7 @@ export fn rapi_nullable(t: RapiType*) -> RapiType* {
   return t;
 }
 
-/// Objects: unknown members are an error instead of being ignored.
+/// objects: unknown members are an error instead of being ignored.
 export fn rapi_closed(t: RapiType*) -> RapiType* {
   t->closed = true;
   return t;
@@ -239,7 +247,10 @@ export fn rapi_require(t: RapiType*, name: string, required: bool) -> RapiType* 
 
 export fn rapi_read_only(t: RapiType*, name: string) -> RapiType* {
   var f: RapiField* = rapi_field_get(t, name);
-  if (f != 0) { f->read_only = true; f->required = false; }
+  if (f != 0) {
+    f->read_only = true;
+    f->required = false;
+  }
   return t;
 }
 
@@ -249,7 +260,7 @@ export fn rapi_retype(t: RapiType*, name: string, ft: RapiType*) -> RapiType* {
   return t;
 }
 
-/// The type of field `name` (to add constraints in place), or 0.
+/// the type of field `name` (to add constraints in place), or 0.
 export fn rapi_field_type(t: RapiType*, name: string) -> RapiType* {
   var f: RapiField* = rapi_field_get(t, name);
   if (f == 0) { return (RapiType*)0; }

@@ -34,7 +34,13 @@ export fn rapi_json(r: RapiReq*, status: int32, t: RapiType*, v: rawptr) -> int3
   return rapi__send_buf(r, status, RZ_CT_JSON, &b, codec_json_finish(&w));
 }
 
-export fn rapi_json_list(r: RapiReq*, status: int32, t: RapiType*, items: rawptr, n: int64) -> int32 {
+export fn rapi_json_list(
+  r: RapiReq*,
+  status: int32,
+  t: RapiType*,
+  items: rawptr,
+  n: int64
+) -> int32 {
   var b: CodecBuf;
   codec_buf_init(&b, 1024);
   var w: CodecJson;
@@ -52,7 +58,7 @@ export fn rapi_writer_begin(b: CodecBuf*, w: CodecJson*) {
   codec_json_init_flags(w, b, CODEC_JSON_LOSSY_UTF8);
 }
 
-/// Sends what the writer holds (and frees the buffer).
+/// sends what the writer holds (and frees the buffer).
 export fn rapi_writer_send(r: RapiReq*, status: int32, b: CodecBuf*, w: CodecJson*) -> int32 {
   return rapi__send_buf(r, status, RZ_CT_JSON, b, codec_json_finish(w));
 }

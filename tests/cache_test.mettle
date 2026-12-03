@@ -106,8 +106,11 @@ fn main() -> int32 {
   h = get_with(api, "GET", "/api/items/5", "if-none-match:    {tag}   ");
   t_eq("lower case name and spaces", t_status(h), 304);
 
-  // Bad header values match nothing and never crash.
-  var bad: string[16] = ["x", "\"", "\"abc", "W/", "W/abc", "abc\"", "\"a\" \"b\"", ",", ",,,", "*,*", "* ", "\"a\"\"b\"", "W/W/\"a\"", "\"a b\"", "\"a\",", "\"a\"x"];
+  // bad header values match nothing and never crash.
+  var bad: string[16] = [
+    "x", "\"", "\"abc", "W/", "W/abc", "abc\"", "\"a\" \"b\"", ",", ",,,", "*,*", "* ",
+    "\"a\"\"b\"", "W/W/\"a\"", "\"a b\"", "\"a\",", "\"a\"x"
+  ];
   for i in 0..16 {
     h = get_with(api, "GET", "/api/items/5", "If-None-Match: {bad[i]}");
     t_ok("bad list {i}", t_status(h) == 200 || t_status(h) == 304);

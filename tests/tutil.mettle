@@ -1,4 +1,4 @@
-// Small check helpers shared by the test programs.
+// small check helpers shared by the test programs.
 import "std/io";
 
 var g_checks: int32 = 0;
@@ -35,9 +35,15 @@ export fn t_has(name: string, got: string, part: string) {
     for i in 0..(got.length - part.length + 1) {
       var same: bool = true;
       for j in 0..part.length {
-        if (got.chars[i + j] != part.chars[j]) { same = false; break; }
+        if (got.chars[i + j] != part.chars[j]) {
+          same = false;
+          break;
+        }
       }
-      if (same) { found = true; break; }
+      if (same) {
+        found = true;
+        break;
+      }
     }
   }
   if (!found) {

@@ -7,10 +7,17 @@ import "type";
 
 fn rapi__enc(w: CodecJson*, t: RapiType*, src: rawptr, mask: int64) {
   var k: int32 = t->kind;
-  if (k == RAPI_T_STRING) { codec_json_string(w, *(string*)src); return; }
+  if (k == RAPI_T_STRING) {
+    codec_json_string(w, *(string*)src);
+    return;
+  }
   if (k == RAPI_T_ANY) {
     var raw: string = *(string*)src;
-    if (raw.length == 0) { codec_json_null(w); } else { codec_json_raw(w, raw); }
+    if (raw.length == 0) {
+      codec_json_null(w);
+    } else {
+      codec_json_raw(w, raw);
+    }
     return;
   }
   if (k == RAPI_T_INT) {
@@ -18,8 +25,14 @@ fn rapi__enc(w: CodecJson*, t: RapiType*, src: rawptr, mask: int64) {
     else { codec_json_int(w, *(int64*)src); }
     return;
   }
-  if (k == RAPI_T_NUMBER) { codec_json_float(w, *(float64*)src); return; }
-  if (k == RAPI_T_BOOL) { codec_json_bool(w, *(bool*)src); return; }
+  if (k == RAPI_T_NUMBER) {
+    codec_json_float(w, *(float64*)src);
+    return;
+  }
+  if (k == RAPI_T_BOOL) {
+    codec_json_bool(w, *(bool*)src);
+    return;
+  }
   if (k == RAPI_T_ARRAY) {
     var data: uint8* = *(uint8**)src;
     var n: int64 = *(int64*)((uint8*)src + 8);
@@ -44,7 +57,7 @@ fn rapi__enc(w: CodecJson*, t: RapiType*, src: rawptr, mask: int64) {
   codec_json_null(w);
 }
 
-/// mask: for objects, the top-level fields to write (bit i = field i); -1 for all.
+/// mask: for objects, the top-level fields to write (bit i = field i), -1 for all.
 export fn rapi_encode_into(w: CodecJson*, t: RapiType*, src: rawptr, mask: int64) {
   rapi__enc(w, t, src, mask);
 }

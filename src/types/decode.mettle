@@ -20,7 +20,7 @@ export struct RapiDecoder {
   present: int64;
 }
 
-// Appends one escaped JSON Pointer token (RFC 6901: ~ is ~0, / is ~1).
+// appends one escaped JSON Pointer token (RFC 6901: ~ is ~0, / is ~1).
 fn rapi__ptr_join(d: RapiDecoder*, base: string, token: string) -> string {
   var b: RzBuf* = rz_buf_new();
   rz_buf_add(b, base);
@@ -130,7 +130,11 @@ export fn rapi_int_issue(t: RapiType*, v: int64, arena: RzArena*) -> string {
 }
 
 fn rapi__store_int(dst: rawptr, size: int64, v: int64) {
-  if (size == 4) { *(int32*)dst = (int32)v; } else { *(int64*)dst = v; }
+  if (size == 4) {
+    *(int32*)dst = (int32)v;
+  } else {
+    *(int64*)dst = v;
+  }
 }
 
 fn rapi__value(d: RapiDecoder*, t: RapiType*, dst: rawptr, ev: int32, ptr: string) -> bool {
@@ -227,7 +231,10 @@ fn rapi__array(d: RapiDecoder*, t: RapiType*, dst: rawptr, ptr: string) -> bool 
       var ncap: int64 = 8;
       if (cap > 0) { ncap = cap * 2; }
       var nd: uint8* = rz_arena_alloc_zeroed(d->arena, ncap * esz);
-      if (nd == 0) { rapi__err(d, ptr, "is too large"); return rapi__fail(d); }
+      if (nd == 0) {
+        rapi__err(d, ptr, "is too large");
+        return rapi__fail(d);
+      }
       if (n > 0) { memcpy((rawptr)nd, (rawptr)data, n * esz); }
       data = nd;
       cap = ncap;
@@ -256,7 +263,10 @@ fn rapi__object(d: RapiDecoder*, t: RapiType*, dst: rawptr, ptr: string, top: bo
     if (ev != JSON_KEY) { return rapi__fail(d); }
     var fi: int32 = -1;
     for i in 0..t->nfields {
-      if (json_text_is(&d->r, t->fields[i].name)) { fi = (int32)i; break; }
+      if (json_text_is(&d->r, t->fields[i].name)) {
+        fi = (int32)i;
+        break;
+      }
     }
     var key: string = "";
     if (fi < 0) { key = rapi__take_string(d); }
@@ -278,7 +288,9 @@ fn rapi__object(d: RapiDecoder*, t: RapiType*, dst: rawptr, ptr: string, top: bo
         if (!rapi__skip(d, vev)) { return false; }
       } else {
         seen = seen | bit;
-        if (!rapi__value(d, f->type, (rawptr)((uint8*)dst + f->offset), vev, mptr)) { return false; }
+        if (!rapi__value(d, f->type, (rawptr)((uint8*)dst + f->offset), vev, mptr)) {
+          return false;
+        }
       }
     }
     ev = json_next(&d->r);
@@ -293,9 +305,16 @@ fn rapi__object(d: RapiDecoder*, t: RapiType*, dst: rawptr, ptr: string, top: bo
   return true;
 }
 
-/// Decodes `doc` into `out` (t->size bytes, zeroed or holding defaults) as type `t`.
-/// errs   collects the errors; cleared first
-export fn rapi_decode(t: RapiType*, doc: string, out: rawptr, arena: RzArena*, errs: RapiErrors*, present: int64*) -> int32 {
+/// decodes `doc` into `out` (t->size bytes, zeroed or holding defaults) as type `t`.
+/// errs   collects the errors, cleared first
+export fn rapi_decode(
+  t: RapiType*,
+  doc: string,
+  out: rawptr,
+  arena: RzArena*,
+  errs: RapiErrors*,
+  present: int64*
+) -> int32 {
   rapi_errors_clear(errs);
   var d: RapiDecoder;
   memset((rawptr)&d, 0, sizeof(RapiDecoder));

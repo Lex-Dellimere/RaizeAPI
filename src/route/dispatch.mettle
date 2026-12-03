@@ -50,7 +50,7 @@ fn rapi__under(path: string, base: string) -> bool {
   return path.length == base.length || path.chars[base.length] == 47;
 }
 
-// Splits the path after the base into segments. -1 when there are too many.
+// splits the path after the base into segments. -1 when there are too many.
 fn rapi__path_segs(rel: string, out: string*) -> int32 {
   var n: int32 = 0;
   var len: int64 = (int64)rel.length;
@@ -135,7 +135,7 @@ fn rapi__deprecation_headers(r: RapiReq*) {
   }
 }
 
-/// True for application/json and any +json media type (RFC 6839).
+/// true for application/json and any +json media type (RFC 6839).
 export fn rapi_is_json_media(media: string) -> bool {
   var m: string = rz_str_lower(rz_str_trim(media));
   return m == "application/json" || rz_str_ends(m, "+json");
@@ -148,7 +148,11 @@ fn rapi__body(r: RapiReq*) -> int32 {
   var limit: int64 = op->max_body;
   if (limit <= 0) { limit = r->api->max_body; }
   if ((int64)req->body.length > limit) {
-    return rapi_problem(ctx, 413, rz_arena_str(ctx->arena, "the body is larger than {limit} bytes"));
+    return rapi_problem(
+      ctx,
+      413,
+      rz_arena_str(ctx->arena, "the body is larger than {limit} bytes")
+    );
   }
   if (req->body.length == 0) {
     if (op->body_required) {
@@ -167,8 +171,12 @@ fn rapi__body(r: RapiReq*) -> int32 {
   var out: rawptr = (rawptr)rz_arena_alloc_zeroed(ctx->arena, t->size);
   if (out == 0) { return rapi_problem(ctx, 500, ""); }
   var rc: int32 = rapi_decode(t, req->body, out, ctx->arena, r->errs, &r->present);
-  if (rc == RAPI_DECODE_SYNTAX) { return rapi_problem_errors(ctx, 400, "the body is not valid JSON", r->errs); }
-  if (rc == RAPI_DECODE_INVALID) { return rapi_problem_errors(ctx, 422, "the body has invalid values", r->errs); }
+  if (rc == RAPI_DECODE_SYNTAX) {
+    return rapi_problem_errors(ctx, 400, "the body is not valid JSON", r->errs);
+  }
+  if (rc == RAPI_DECODE_INVALID) {
+    return rapi_problem_errors(ctx, 422, "the body has invalid values", r->errs);
+  }
   r->body = out;
   return RAPI_NEXT;
 }
@@ -236,7 +244,8 @@ export fn rapi_handle(api: RapiApi*, ctx: RzContext*) -> int32 {
     if (st2 != RAPI_NEXT) { return rapi__after(r, st2); }
   }
   var st: int32 = found->handler(r);
-  if (st >= 200 && st < 300 && found->cache_control.length > 0 && rz_resp_header_get(ctx->resp, "Cache-Control").length == 0) {
+  if (st >= 200 && st < 300 && found->cache_control.length > 0 &&
+      rz_resp_header_get(ctx->resp, "Cache-Control").length == 0) {
     rz_ctx_set_header(ctx, "Cache-Control", found->cache_control);
   }
   return rapi__after(r, st);

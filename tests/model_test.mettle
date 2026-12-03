@@ -31,7 +31,14 @@ fn main() -> int32 {
   var e: RapiErrors;
   var n: Note;
   memset((rawptr)&n, 0, sizeof(Note));
-  var rc: int32 = rapi_decode(t, "{{\"title\":\"t\",\"stars\":4,\"pinned\":false,\"labels\":[{{\"name\":\"x\"}],\"words\":[\"a\",\"b\"],\"main\":{{\"name\":\"m\"}}", (rawptr)&n, a, &e, (int64*)0);
+  var rc: int32 = rapi_decode(
+    t,
+    "{{\"title\":\"t\",\"stars\":4,\"pinned\":false,\"labels\":[{{\"name\":\"x\"}],\"words\":[\"a\",\"b\"],\"main\":{{\"name\":\"m\"}}",
+    (rawptr)&n,
+    a,
+    &e,
+    (int64*)0
+  );
   t_eq("rc", (int64)rc, RAPI_DECODE_OK);
   t_str("main", n.main.name, "m");
   t_str("word", n.words.data[1], "b");

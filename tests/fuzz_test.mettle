@@ -1,5 +1,5 @@
-// Fuzzing: random and mutated input through the decoder, the parameter parser and the whole request pipeline.
-// Nothing may crash or hang. RAPI_FUZZ_ITERS sets the rounds (default 20000).
+// fuzzing: random and mutated input through the decoder, the parameter parser and the pipeline.
+// nothing may crash or hang, RAPI_FUZZ_ITERS sets the rounds (default 20000).
 import "std/mem";
 import "std/io";
 import "std/env";
@@ -55,7 +55,10 @@ fn mutate(s: string) -> string {
     var kind: int64 = below(4);
     if (n == 0) { kind = 1; }
     if (kind == 0) { p[below(n)] = (uint8)below(256); }
-    else if (kind == 1 && n < cap) { p[n] = (uint8)below(256); n = n + 1; }
+    else if (kind == 1 && n < cap) {
+      p[n] = (uint8)below(256);
+      n = n + 1;
+    }
     else if (kind == 2 && n > 0) { n = below(n); }
     else if (n > 0) { p[below(n)] = (uint8)(34 + below(92)); }
   }
@@ -127,8 +130,14 @@ fn main() -> int32 {
   rapi_use_negotiation(api);
   rapi_use_compression(api, 16);
   rapi_use_cors(api, "https://a.example https://b.example", true, 600);
-  var hnames: string[9] = ["Origin", "Accept", "Accept-Encoding", "Content-Encoding", "If-None-Match", "If-Match", "Authorization", "Idempotency-Key", "Access-Control-Request-Method"];
-  var hvals: string[9] = ["https://a.example", "application/json;q=0.5, */*;q=0.1", "gzip;q=1, zstd", "gzip", "W/\"abc\", \"def\"", "*", "Bearer good", "\"k1\"", "POST"];
+  var hnames: string[9] = [
+    "Origin", "Accept", "Accept-Encoding", "Content-Encoding", "If-None-Match", "If-Match",
+    "Authorization", "Idempotency-Key", "Access-Control-Request-Method"
+  ];
+  var hvals: string[9] = [
+    "https://a.example", "application/json;q=0.5, */*;q=0.1", "gzip;q=1, zstd", "gzip",
+    "W/\"abc\", \"def\"", "*", "Bearer good", "\"k1\"", "POST"
+  ];
 
   var paths: string[5] = ["/api/things/", "/api/list", "/api/a/", "/api/", "/api/openapi.json"];
   var verbs: string[5] = ["GET", "POST", "PATCH", "OPTIONS", "HEAD"];
@@ -144,11 +153,16 @@ fn main() -> int32 {
     var doc: string = mutate(seed_doc(below((int64)SEEDS_N)));
     var out: FzBody;
     memset((rawptr)&out, 0, sizeof(FzBody));
-    if (rapi_decode(t, doc, (rawptr)&out, a, &e, (int64*)0) == RAPI_DECODE_OK) { ok_count = ok_count + 1; }
+    if (rapi_decode(t, doc, (rawptr)&out, a, &e, (int64*)0) == RAPI_DECODE_OK) {
+      ok_count = ok_count + 1;
+    }
 
     var path: string = paths[below(5)] + rand_text(12);
     var query: string = rand_text(24);
-    if (below(3) == 0) { query = "limit=" + rand_text(3) + "&sort=" + rand_text(6) + "&filter[name][" + rand_text(4) + "]=" + rand_text(4) + "&fields=" + rand_text(5); }
+    if (below(3) == 0) {
+      query = "limit=" + rand_text(3) + "&sort=" + rand_text(6) + "&filter[name][" + rand_text(4) +
+        "]=" + rand_text(4) + "&fields=" + rand_text(5);
+    }
     var hdrs: string = "Content-Type: application/json" + hdr("X-Mode", rand_text(3));
     for hk in 0..9 {
       var pick: int64 = below(4);
@@ -160,7 +174,9 @@ fn main() -> int32 {
     if (trace) { println("{it} {verb} {path} ?{query}"); }
     var h: THttp* = t_req(verb, path, query, doc, hdrs);
     var st: int32 = 200;
-    if ((it >= from && (only < 0 || it == only)) || rz_str_starts(path, "/api/openapi.json")) { st = rapi_handle(api, &h->ctx); }
+    if ((it >= from && (only < 0 || it == only)) || rz_str_starts(path, "/api/openapi.json")) {
+      st = rapi_handle(api, &h->ctx);
+    }
     t_ok("status in range", st >= 100 && st < 600);
     rz_response_free(h->resp);
     rz_arena_free(h->arena);

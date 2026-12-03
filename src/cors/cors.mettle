@@ -37,7 +37,11 @@ fn rapi__cors_word(s: string, pos: int64*, out: string*) -> bool {
   var i: int64 = *pos;
   while (i < n) {
     var c: int32 = (int32)s.chars[i];
-    if (c == 32 || c == 9 || c == 10 || c == 13 || c == 44) { i = i + 1; } else { break; }
+    if (c == 32 || c == 9 || c == 10 || c == 13 || c == 44) {
+      i = i + 1;
+    } else {
+      break;
+    }
   }
   if (i >= n) {
     *pos = n;
@@ -112,7 +116,10 @@ fn rapi__cors_header_list(ctx: RzContext*, raw: string) -> string {
     var nm: string = rz_header_trim(rz_str_sub(raw, i, j));
     i = j + 1;
     if (nm.length == 0) { continue; }
-    if (!rz_header_name_ok(nm) || count >= 64) { good = false; break; }
+    if (!rz_header_name_ok(nm) || count >= 64) {
+      good = false;
+      break;
+    }
     if (count > 0) { rz_buf_add(b, ", "); }
     for k in 0..nm.length {
       rz_buf_add_byte(b, rz_char_lower((int32)nm.chars[k]));
@@ -169,7 +176,7 @@ fn rapi__cors_edge(api: RapiApi*, ctx: RzContext*) -> int32 {
   return rapi__cors_preflight(st, api, ctx, asked);
 }
 
-/// With credentials the request's origin is always echoed, never "*".
+/// with credentials the request's origin is always echoed, never "*".
 /// max_age: seconds a browser may cache a preflight answer, 0 to leave it out.
 export fn rapi_use_cors(api: RapiApi*, origins: string, credentials: bool, max_age: int64) {
   var st: RapiCors* = (RapiCors*)api->cors;

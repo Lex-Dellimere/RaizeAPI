@@ -180,7 +180,7 @@ fn rapi__neg_acc_score(it: RapiAccItem*, mk: string, ms: string, mparams: string
   return score;
 }
 
-/// The quality, 0 to 1000, that an Accept header gives `media` (RFC 9110 section 12.5.1).
+/// the quality, 0 to 1000, that an Accept header gives `media` (RFC 9110 section 12.5.1).
 export fn rapi_accept_q(accept: string, media: string) -> int32 {
   var all: string = rz_header_trim(accept);
   if (all.length == 0) { return 1000; }
@@ -216,7 +216,7 @@ export fn rapi_accept_q(accept: string, media: string) -> int32 {
   return best_q;
 }
 
-// Same coding name, with x-gzip meaning gzip (RFC 9110 section 8.4.1.3).
+// same coding name, with x-gzip meaning gzip (RFC 9110 section 8.4.1.3).
 fn rapi__neg_coding_is(name: string, want: string) -> bool {
   if (rz_str_eq_ci(name, want)) { return true; }
   if (rz_str_eq_ci(want, "gzip") && rz_str_eq_ci(name, "x-gzip")) { return true; }
@@ -244,9 +244,15 @@ export fn rapi_encoding_q(ae: string, coding: string) -> int32 {
       if (p.length == 0) { continue; }
       var pn: string = rz_str_empty();
       var pv: string = rz_str_empty();
-      if (!rapi__neg_pair(p, &pn, &pv)) { good = false; break; }
+      if (!rapi__neg_pair(p, &pn, &pv)) {
+        good = false;
+        break;
+      }
       if (rz_str_eq_ci(pn, "q")) {
-        if (!rapi__neg_qvalue(pv, &q)) { good = false; break; }
+        if (!rapi__neg_qvalue(pv, &q)) {
+          good = false;
+          break;
+        }
       }
     }
     if (!good) { continue; }
@@ -288,7 +294,7 @@ fn rapi__neg_list_add(b: RzBuf*, item: string) {
   rz_buf_add(b, item);
 }
 
-// The media types an operation can send, then application/problem+json for errors.
+// the media types an operation can send, then application/problem+json for errors.
 fn rapi__neg_available(op: RapiOp*, b: RzBuf*) -> bool {
   var json: bool = false;
   for i in 0..op->nresps {
@@ -319,7 +325,10 @@ fn rapi__neg_before(r: RapiReq*) -> int32 {
   while (rapi__neg_piece(rz_buf_str(b), &pos, 44, &item)) {
     var m: string = rz_header_trim(item);
     if (m.length == 0) { continue; }
-    if (rapi_accept_q(accept, m) > 0) { ok = true; break; }
+    if (rapi_accept_q(accept, m) > 0) {
+      ok = true;
+      break;
+    }
   }
   if (!ok && json && rapi__neg_json_suffix(accept)) { ok = true; }
   if (ok) {
@@ -331,7 +340,7 @@ fn rapi__neg_before(r: RapiReq*) -> int32 {
   return rapi_problem(ctx, 406, rz_arena_str(ctx->arena, "the server can send: {have}"));
 }
 
-/// A request without Accept is never refused. The problem lists what is available.
+/// A request without Accept is never refused. the problem lists what is available.
 export fn rapi_use_negotiation(api: RapiApi*) {
   rapi_before(api, &rapi__neg_before);
 }
@@ -349,12 +358,16 @@ fn rapi__neg_after(r: RapiReq*, status: int32) -> int32 {
   if (st == 0) { return status; }
   var ctx: RzContext* = r->ctx;
   var resp: RzResponse* = ctx->resp;
-  if (status < 200 || status == 204 || status == 205 || status == 206 || status == 304) { return status; }
+  if (status < 200 || status == 204 || status == 205 || status == 206 || status == 304) {
+    return status;
+  }
   if (ctx->req->verb == "HEAD" || resp->body == 0) { return status; }
   var n: int64 = resp->body->len;
   if (n <= 0 || n < st->min_bytes) { return status; }
   if (rz_resp_header_get(resp, "Content-Encoding").length > 0) { return status; }
-  if (rz_header_has_token(rz_resp_header_get(resp, "Cache-Control"), "no-transform")) { return status; }
+  if (rz_header_has_token(rz_resp_header_get(resp, "Cache-Control"), "no-transform")) {
+    return status;
+  }
   var ae: string = rz_ctx_header(ctx, "Accept-Encoding");
   if (ae.length == 0) { return status; }
   var qz: int32 = rapi_encoding_q(ae, "zstd");
@@ -382,7 +395,7 @@ fn rapi__neg_after(r: RapiReq*, status: int32) -> int32 {
   rz_buf_add_bytes(resp->body, out.data, out.len);
   press_buf_free(&out);
   rapi_vary_add(ctx, "Accept-Encoding");
-  // A strong ETag names the exact bytes; these are different bytes now (RFC 9110
+  // A strong ETag names the exact bytes, these are different bytes now (RFC 9110
   // section 8.8.1, 8.8.3).
   var tag: string = rz_resp_header_get(resp, "ETag");
   if (tag.length > 0 && !rz_str_starts(tag, "W/")) {
@@ -395,7 +408,7 @@ fn rapi__neg_after(r: RapiReq*, status: int32) -> int32 {
   return status;
 }
 
-// Appends the decoded form of src[0..n] to out (whose limit is set). Press status.
+// appends the decoded form of src[0..n] to out (whose limit is set). press status.
 fn rapi__neg_decode_one(kind: int32, src: uint8*, n: int64, out: PressBuf*) -> int32 {
   if (kind == RAPI_NEG_GZIP) { return press_gzip_decompress(src, n, out); }
   if (kind == RAPI_NEG_ZSTD) { return press_zstd_decompress_ex(src, n, out, (int64)1 << 25); }
@@ -415,7 +428,7 @@ fn rapi__neg_inflate(src: uint8*, n: int64, out: PressBuf*, format: int32) -> in
   return rc;
 }
 
-// The content coding for a name, or 0 when we cannot decode it.
+// the content coding for a name, or 0 when we cannot decode it.
 fn rapi__neg_kind(name: string) -> int32 {
   if (rapi__neg_coding_is(name, "gzip")) { return RAPI_NEG_GZIP; }
   if (rz_str_eq_ci(name, "deflate")) { return RAPI_NEG_DEFLATE; }
@@ -431,7 +444,9 @@ fn rapi__neg_kind_name(kind: int32) -> string {
 
 fn rapi__neg_clear_encoding(req: RzRequest*) {
   for i in 0..req->header_count {
-    if (rz_str_eq_ci(req->headers[i].name, "Content-Encoding")) { req->headers[i].value = "identity"; }
+    if (rz_str_eq_ci(req->headers[i].name, "Content-Encoding")) {
+      req->headers[i].value = "identity";
+    }
   }
 }
 
@@ -451,7 +466,14 @@ fn rapi__neg_before_body(r: RapiReq*) -> int32 {
     var kind: int32 = rapi__neg_kind(tok);
     if (kind == 0 || nk >= 4) {
       rz_ctx_set_header(ctx, "Accept-Encoding", "gzip, deflate, zstd");
-      return rapi_problem(ctx, 415, rz_arena_str(ctx->arena, "the content coding {tok} is not supported; use gzip, deflate or zstd"));
+      return rapi_problem(
+        ctx,
+        415,
+        rz_arena_str(
+          ctx->arena,
+          "the content coding {tok} is not supported; use gzip, deflate or zstd"
+        )
+      );
     }
     kinds[nk] = kind;
     nk = nk + 1;
@@ -488,7 +510,11 @@ fn rapi__neg_before_body(r: RapiReq*) -> int32 {
   }
   if (rc != PRESS_OK) {
     if (rc == PRESS_E_LIMIT) {
-      return rapi_problem(ctx, 413, rz_arena_str(ctx->arena, "the body is larger than {limit} bytes once decompressed"));
+      return rapi_problem(
+        ctx,
+        413,
+        rz_arena_str(ctx->arena, "the body is larger than {limit} bytes once decompressed")
+      );
     }
     if (rc == PRESS_E_MEM) { return rapi_problem(ctx, 500, ""); }
     var what: string = rapi__neg_kind_name(failed_kind);
@@ -515,7 +541,7 @@ fn rapi__neg_before_body(r: RapiReq*) -> int32 {
 }
 
 /// api: the API. min_bytes: the smallest response body worth compressing.
-/// Calling it again only changes min_bytes.
+/// calling it again only changes min_bytes.
 export fn rapi_use_compression(api: RapiApi*, min_bytes: int64) {
   var st: RapiCompress* = (RapiCompress*)api->compress;
   if (st != 0) {
